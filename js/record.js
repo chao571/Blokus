@@ -58,7 +58,7 @@
       var e = { seat: p.seat, name: p.name, type: p.type, level: p.level };
       if (p.model) e.model = p.model;
       return e;
-    }), { seed: rec.seed });
+    }), { seed: rec.seed, skyVersion: rec.skyVersion || 8 });
   }
 
   /**
@@ -96,7 +96,11 @@
       players: players,
       actions: actions
     };
-    if (isInt(raw.seed) && raw.seed > 0) rec.seed = raw.seed;   // 机关阵、推字：随机摆字的种子
+    if (raw.mode === 'siege') {
+      if (raw.skyVersion != null && raw.skyVersion !== 8 && raw.skyVersion !== 9) return null;
+      rec.skyVersion = raw.skyVersion || 8;
+    }
+    if (isInt(raw.seed) && raw.seed > 0) rec.seed = raw.seed;   // 机关阵、空岛床战：随机布局的种子
     var st = Engine.replay(configOf(rec), actions);
     rec.actions = actions.slice(0, st.actions.length);
     return rec;
@@ -114,6 +118,7 @@
       online: !!opts.online,
       players: config.players,
       seed: config.seed,
+      skyVersion: config.skyVersion,
       actions: actions
     });
   }
@@ -177,6 +182,11 @@
         placed++;
         var piece = st.set.pieces[a.piece];
         var m = { n: placed, player: L.seat(st.players[a.player]), piece: L.piece(piece), size: piece.size, cells: st.lastMove.cells };
+        if (rec.skyVersion === 9) {
+          var pulse = st.lastMove.sky[0];
+          m.pulse = { guard: pulse.guard, range: pulse.guard ? 0 : pulse.range, hits: pulse.hits.length,
+            flags: pulse.flags, fallen: pulse.drops.length, beds: pulse.beds, energy: pulse.energy };
+        }
         if (a.note) m.note = a.note;
         moves.push(m);
       }
@@ -201,8 +211,12 @@
       actions: rec.actions,
       moves: moves
     };
+    if (rec.seed) out.seed = rec.seed;
+    if (rec.skyVersion) out.skyVersion = rec.skyVersion;
     if (st.over) {
       out.result = Engine.standings(st).map(function (r) {
+        if (rec.skyVersion === 9) return { rank: r.rank, player: L.seat(r.player), score: r.score,
+          cells: r.territory, crystals: Engine.Sky.mines(st, r.index), hits: r.player.hits, bedHp: r.player.bedHp };
         return { rank: r.rank, player: L.seat(r.player), piecesLeft: r.piecesLeft, cellsLeft: r.remainingSquares };
       });
     }

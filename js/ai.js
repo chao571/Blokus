@@ -340,7 +340,7 @@
     this.state = state;
     this.p = state.current;
     this.rng = o.rng || Math.random;
-    // 空岛床战：推演不懂道具，直接用大师的一步推演
+    // 空岛床战用独立的候选筛选和应手搜索
     if (state.sky) {
       var sm = skyChoose(state, 'expert', this.rng);
       this.ranked = sm ? [{ move: sm, score: 0 }] : [];
@@ -675,8 +675,142 @@
     return cnt ? mine - 0.6 * max - 0.4 * sum / cnt : mine;
   }
 
+  // v9：同一局面从同一端点发出的射线只查一次。断桥按被切掉的格子缓存，
+  // 不把整座岛的重量重复计到好几个末梢上。大师再让下一家实际应一手。
+  function pulseRank(s, level, rng, width) {
+    const S = Engine.Sky, p = s.current, pl = s.players[p], b = s.board, w = s.size;
+    const strong = level === 'hard' || level === 'expert';
+    const near = skyField(s, s.players.filter(q => q.index !== p && q.bed).flatMap(q => q.bedCells));
+    const home = skyField(s, pl.bedCells);
+    // 只有命中床边的第一层，下一手才有直达床的路线。保留直线后方的角点。
+    const front = new Uint8Array(b.length), counted = new Uint32Array(b.length);
+    let visit = 0;
+    for (const q of s.players) if (q.index !== p && q.bed) {
+      for (const i of q.bedCells) for (const a of s.topo.edges[i]) front[a] = 1;
+    }
+    const mine = skyField(s, s.sky.crystals.filter(i => b[i] === EMPTY));
+    const wallValue = strong ? 4 : s.players.length === 2 ? 0.4 : 1;
+    const canSpend = pl.energy >= S.COST, range = S.RANGE + (canSpend ? S.EXTRA : 0);
+    const lines = new Map(), cuts = new Map(), best = [];
+    const late = s.sky.round >= s.sky.rounds - 1;
+    const income = S.mines(s, p) > 0;
+    function target(i, d) {
+      const key = i * 4 + (d === 1 ? 0 : d === -1 ? 1 : d > 0 ? 2 : 3);
+      if (lines.has(key)) return lines.get(key);
+      const ray = S.trace(s, p, i, d, range);
+      const bed = ray.bed != null, q = bed ? ray.bed : ray.owner;
+      let result = null;
+      if (ray.flag) {
+        const gain = Math.min(5, Math.max(0, near[i] - near[ray.to]));
+        result = { i: ray.to, r: ray.r, value: 1.4 + gain * 0.55 + (s.sky.land[ray.to] === LAND.DIA ? 5 : 0), flag: true };
+      } else if (q != null && q !== p) {
+        const j = ray.to;
+        const value = bed ? (s.players[q].bedHp === 1 ? 100 : 25) :
+          (s.sky.shield[j] ? 0.55 : 1) * (1.8 + front[j] * wallValue + (home[j] < 9 ? 2 : 0) + (s.sky.land[j] === LAND.DIA ? 6 : 0));
+        result = { i: j, r: ray.r, value, bed, q };
+      }
+      lines.set(key, result);
+      return result;
+    }
+    function offer(score, piece, orient, x, y, k) {
+      if (best.length === width && best[width - 1].score >= score) return;
+      const move = { piece, orient, x, y };
+      if (k) move.item = { k };
+      let i = best.length;
+      while (i && best[i - 1].score < score) i--;
+      best.splice(i, 0, { move, score });
+      if (best.length > width) best.pop();
+    }
+    Engine.forEachMove(s, p, (piece, orient, x, y) => {
+      const o = s.set.pieces[piece].orients[orient], cells = [], origin = x + y * w;
+      visit++;
+      let reinforcement = 0, dist = 99, res = 99, gems = 0, land = 0, link = -1, cross = false, danger = 0;
+      for (let j = 0; j < o.flat.length; j += 2) {
+        const i = origin + o.flat[j] + w * o.flat[j + 1];
+        cells.push(i);
+        dist = Math.min(dist, near[i]);
+        res = Math.min(res, mine[i]);
+        if (s.sky.land[i] === LAND.DIA) gems++;
+        if (s.sky.land[i]) land++;
+        for (const a of s.topo.corners[i]) if (b[a] === p) {
+          if (counted[a] !== visit && !s.sky.shield[a]) {
+            reinforcement += home[a] === 1 || s.sky.land[a] === LAND.DIA ? 1.8 : 0.6;
+            counted[a] = visit;
+          }
+          if (link >= 0 && a !== link) cross = true;
+          link = a;
+        }
+        for (const a of s.topo.edges[i]) if (b[a] >= 0 && b[a] !== p) danger++;
+      }
+      let value = cells.length + gems * (income ? (strong && !late ? 2.5 : 5) : 7) + rng() * (strong ? 0.7 : 2.4);
+      if (!late) value += (cross && pl.energy < S.CAP ? 0.9 : 0) + (land ? 0.5 : 0)
+        - Math.min(48, dist) * (strong ? 0.54 : 0.34) - Math.min(9, res) * 0.25;
+      if (!late && strong && !land && !cross) value -= 0.9;
+      if (s.set.pieces[piece].id === 'O4') {
+        offer(value + Math.min(4, reinforcement) + 1.3 + 0.5 * Math.min(4, danger), piece, orient, x, y);
+        return;
+      }
+      const hits = [], beds = [];
+      for (const [offset, d] of S.tips(o, w)) {
+        const h = target(origin + offset, d);
+        if (!h) continue;
+        if (h.bed) {
+          const old = beds.findIndex(t => t.q === h.q);
+          if (old < 0) beds.push(h);
+          else if (h.r < beds[old].r) beds[old] = h;
+        } else {
+          const old = hits.findIndex(t => t.i === h.i);
+          if (old < 0) hits.push(h);
+          else if (h.r < hits[old].r) hits[old] = h;
+        }
+      }
+      function attack(limit) {
+        let sum = 0;
+        const removed = [];
+        for (const h of beds) if (h.r <= limit) sum += h.value;
+        for (const h of hits) if (h.r <= limit) {
+          sum += h.value;
+          if (!h.flag && !s.sky.shield[h.i]) removed.push(h.i);
+        }
+        if (removed.length) {
+          const key = removed.join(',');
+          if (!cuts.has(key)) cuts.set(key, S.unsupported(s, removed).length);
+          sum += cuts.get(key) * (strong ? 1.7 : 1.1);
+        }
+        return sum;
+      }
+      const basic = attack(S.RANGE - cells.length);
+      offer(value + basic, piece, orient, x, y);
+      if (canSpend) {
+        const price = late ? 0.1 : pl.energy === S.CAP ? 0.3 : 1.25;
+        const extended = attack(range - cells.length);
+        if (extended > basic) offer(value + extended - price, piece, orient, x, y, S.SURGE);
+        offer(value + Math.min(4, reinforcement) + Math.min(3, gems * 1.5 + danger * 0.55 + (land ? 0 : 0.6)) - price, piece, orient, x, y, S.GUARD);
+      }
+    });
+    return best;
+  }
+
+  function pulseChoose(s, level, rng) {
+    if (level === 'easy') return chooseEasy(s, s.current, Engine.legalMoves(s, s.current), rng);
+    const best = pulseRank(s, level, rng, level === 'expert' ? 8 : level === 'hard' ? 3 : 1);
+    if (best.length < 2) return best.length ? best[0].move : null;
+    for (const candidate of best) {
+      const next = Engine.cloneState(s);
+      Engine.applyAction(next, Object.assign({ type: 'place' }, candidate.move));
+      if (next.over) {
+        candidate.score += Engine.standings(next).find(r => r.index === s.current).rank === 1 ? 500 : -500;
+      } else if (next.current !== s.current) {
+        const reply = pulseRank(next, 'hard', () => 0, 1)[0];
+        if (reply) candidate.score -= (s.players.length === 2 ? (level === 'expert' ? 0.9 : 0.55) : 0.2) * reply.score;
+      }
+    }
+    return best.sort((a, b) => b.score - a.score)[0].move;
+  }
+
   var SKY_TOP = { normal: 6, hard: 12, expert: 20 };
   function skyChoose(state, level, rng) {
+    if (state.sky.version === 9) return pulseChoose(state, level, rng);
     var p = state.current, moves = Engine.legalMoves(state, p);
     if (!moves.length) return null;
     var ctx = skyContext(state, p);

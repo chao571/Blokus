@@ -748,7 +748,7 @@ test('机关阵：炸弹圈里的颜料、星星跟着一起生效，都算炸�
 
 const I = Engine.ITEM, SKY = Engine.SKY, LAND = Engine.LAND;
 function skyGame(n, seed) {
-  const cfg = Engine.buildConfig('siege', Engine.MODES.siege.seats.slice(0, n).map((s, i) => ({ seat: i })), { seed: seed || 5 });
+  const cfg = Engine.buildConfig('siege', Engine.MODES.siege.seats.slice(0, n).map((s, i) => ({ seat: i })), { seed: seed || 5, skyVersion: 8 });
   return { cfg, st: Engine.createGame(cfg) };
 }
 const sq = (st, x, y) => y * st.topo.cols + x;

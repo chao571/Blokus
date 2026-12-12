@@ -318,12 +318,13 @@
     return true;
   };
 
-  // 大地图的视口：一屏看几格（格子太小就少看几格）；视口可以拖出地图边 CAM_MARGIN 格
+  // 大地图按窗口大小分配每屏格数。旧局保留可拖出地图边缘的余量。
   var CAM_MARGIN = 2;
   function camCells(css, size) { return Math.min(size, clamp(Math.round(css / 27), 14, 26)); }
   function camClamp(cam, size) {
-    cam.x = clamp(cam.x, -CAM_MARGIN, size - cam.n + CAM_MARGIN);
-    cam.y = clamp(cam.y, -CAM_MARGIN, size - cam.n + CAM_MARGIN);
+    var margin = cam.tight ? 0 : CAM_MARGIN;
+    cam.x = clamp(cam.x, -margin, size - cam.n + margin);
+    cam.y = clamp(cam.y, -margin, size - cam.n + margin);
   }
 
   // 顶点坐标 -> 画布像素（有视口 camera = { x, y, n } 时只放大显示从 (x, y) 起的 n×n 格）
@@ -518,7 +519,8 @@
     var L = this.layout(topo);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.css, this.css);
-    if (state.sky) this.drawSkyBack(L);
+    if (isPulse(state)) SkyView.ground(this, L, state, prefs.theme === 'dark', colorOf);
+    else if (state.sky) this.drawSkyBack(L);
     else g.drawImage(this.background(topo), 0, 0, this.css, this.css);
 
     function colorOf(p) { return palette.colors[state.players[p].color] || palette.ink; }
@@ -541,7 +543,7 @@
     // 起点（空岛床战：画虚空、陆地、资源格和各家的基地岛）
     var shared = state.players.some(function (pl) { return pl.startIdx.length > 1; });
     if (state.sky) {
-      this.drawSkyGround(L, state, colorOf);
+      if (!isPulse(state)) this.drawSkyGround(L, state, colorOf);
     } else if (shared) {
       var cp = state.players[state.current];
       var firstMove = !state.over && cp && cp.placed === 0;
@@ -688,6 +690,16 @@
         g.globalAlpha = 1;
       }
       this.outline(L, gh.cells, gh.valid ? palette.ink : palette.danger, Math.max(1.5, L.inr * 0.18), gh.valid ? null : [L.k * 0.2, L.k * 0.14]);
+    }
+    if (isPulse(state)) {
+      if (ov.cuts) SkyView.network(this, L, state);
+      SkyView.marks(this, L, state);
+      if (ov.cuts) ov.cuts.forEach(function (h) {
+        var c = cellCenterPx(L, h.i);
+        badgeAt(g, c[0], c[1], L.k * 0.39, '#712047', String(h.n), 1);
+      });
+      if (ov.pulse) SkyView.pulse(this, L, state, ov.pulse, 1, true);
+      if (this === game.view) SkyView.compass(this, L, state, colorOf);
     }
   };
 
@@ -1178,7 +1190,7 @@
 
   // 上一步的事件各在动画的哪一段演：落子时的（发射、放东西）先演，落地的效果接着演，下一位回合开始时的（爆炸、炮击、坠落）最后演
   var SKY_SLOTS = {
-    place: { launch: [0, 0.42], item: [0, 0.4], paint: [0.4, 0.75], boom: [0.4, 0.82], bedhit: [0.45, 0.88], bed: [0.45, 0.9], fall: [0.62, 0.95] },
+    place: { pulse: [0, 0.64], launch: [0, 0.42], item: [0, 0.4], paint: [0.4, 0.75], boom: [0.4, 0.82], bedhit: [0.45, 0.88], bed: [0.45, 0.9], fall: [0.62, 0.95] },
     start: { boom: [0.5, 1], shot: [0.5, 0.95], bedhit: [0.58, 1], bed: [0.58, 1], fall: [0.75, 1] }
   };
   function skySlot(e, fx) {
@@ -1204,36 +1216,43 @@
     live.forEach(function (e) {
       if (e.type === 'launch' && (e.item === IT.TNT || e.item === IT.ELASTIC) && skySlot(e, fx) < 1) hideTnt[e.land] = 1;
     });
-    // 资源格被方块盖住时：方块左上角一个小图标
-    L.topo.cells.forEach(function (i) {
-      var tile = SKY_TILE[sky.land[i]];
-      if (!vis[i] || !tile || board[i] < 0) return;
-      var c = cellCenterPx(L, i), w = cellW(L, i);
-      emojiAt(g, c[0] - w * 0.32, c[1] - w * 0.32, w * 0.32, tile[1], 0.95);
+    if (!isPulse(state)) {
+      // 资源格被方块盖住时：方块左上角一个小图标
+      L.topo.cells.forEach(function (i) {
+        var tile = SKY_TILE[sky.land[i]];
+        if (!vis[i] || !tile || board[i] < 0) return;
+        var c = cellCenterPx(L, i), w = cellW(L, i);
+        emojiAt(g, c[0] - w * 0.32, c[1] - w * 0.32, w * 0.32, tile[1], 0.95);
+      });
+      // 染色：还没染上的格子先照原来的颜色画
+      live.forEach(function (e) {
+        if (e.type !== 'paint') return;
+        var t = skySlot(e, fx);
+        e.cells.forEach(function (x) { if (t < 1) self.drawCell(L, x.cell, colorOf(x.from), 1 - t); });
+      });
+    }
+    state.players.forEach(function (pl, p) {
+      if (!pl.bed) return;
+      if (isPulse(state)) SkyView.bed(self, L, pl, colorOf(p));
+      else self.drawBed(L, pl.bedCells, colorOf(p), pl.bedHp, 1);
     });
-    // 染色：还没染上的格子先照原来的颜色画
-    live.forEach(function (e) {
-      if (e.type !== 'paint') return;
-      var t = skySlot(e, fx);
-      e.cells.forEach(function (x) { if (t < 1) self.drawCell(L, x.cell, colorOf(x.from), 1 - t); });
-    });
-    state.players.forEach(function (pl, p) { if (pl.bed) self.drawBed(L, pl.bedCells, colorOf(p), pl.bedHp, 1); });
-    L.topo.cells.forEach(function (i) {
-      if (!vis[i] || board[i] < 0) return;
-      if (sky.obs[i]) self.drawObsidian(L, i, sky.obs[i], 1);
-      if (sky.item[i] === IT.TURRET) self.drawTurret(L, i, sky.ammo[i], 1, Engine.turretTarget(state, board[i], i), sky.cool[i]);
-    });
-    // TNT / 停下来点着的弹性 TNT：爆炸圈（主人的颜色，虚线）+ 图标和倒数
-    L.topo.cells.forEach(function (i) {
-      if (!(sky.fuse[i] > 0) || hideTnt[i]) return;
-      var col = colorOf(sky.owner[i]), area = Engine.skyArea(state, i, 1);
-      self.tint(L, area, '#ff5a2a', sky.fuse[i] <= 1 ? 0.16 : 0.08);
-      self.outlineA(L, area, col, Math.max(1.4, L.inr * 0.14), [L.k * 0.16, L.k * 0.12], 0.8);
-    });
-    L.topo.cells.forEach(function (i) {
-      if (sky.fuse[i] > 0 && !hideTnt[i] && vis[i]) self.drawShot(L, i, sky.elas[i] ? IT.ELASTIC : IT.TNT, colorOf(sky.owner[i]), sky.fuse[i], 1);
-    });
-
+    if (!isPulse(state)) {
+      L.topo.cells.forEach(function (i) {
+        if (!vis[i] || board[i] < 0) return;
+        if (sky.obs[i]) self.drawObsidian(L, i, sky.obs[i], 1);
+        if (sky.item[i] === IT.TURRET) self.drawTurret(L, i, sky.ammo[i], 1, Engine.turretTarget(state, board[i], i), sky.cool[i]);
+      });
+      // TNT / 停下来点着的弹性 TNT：爆炸圈（主人的颜色，虚线）+ 图标和倒数
+      L.topo.cells.forEach(function (i) {
+        if (!(sky.fuse[i] > 0) || hideTnt[i]) return;
+        var col = colorOf(sky.owner[i]), area = Engine.skyArea(state, i, 1);
+        self.tint(L, area, '#ff5a2a', sky.fuse[i] <= 1 ? 0.16 : 0.08);
+        self.outlineA(L, area, col, Math.max(1.4, L.inr * 0.14), [L.k * 0.16, L.k * 0.12], 0.8);
+      });
+      L.topo.cells.forEach(function (i) {
+        if (sky.fuse[i] > 0 && !hideTnt[i] && vis[i]) self.drawShot(L, i, sky.elas[i] ? IT.ELASTIC : IT.TNT, colorOf(sky.owner[i]), sky.fuse[i], 1);
+      });
+    }
     // 上一步的动画
     var gone = function (cell, own, tt, item, obs) {
       if (tt >= 1) return;
@@ -1244,7 +1263,12 @@
     live.forEach(function (e) {
       var t = skySlot(e, fx), c, w;
       if (t >= 1) return;
-      if (e.type === 'launch') {
+      if (e.type === 'pulse') {
+        e.hits.forEach(function (h) {
+          if (!h.shield) gone(h.cell, h.owner, clamp((t - 0.5) * 2, 0, 1));
+        });
+        SkyView.pulse(self, L, state, e, t, false);
+      } else if (e.type === 'launch') {
         var col = colorOf(e.player), pts = [e.from].concat(e.path);
         if (t <= 0) return;
         g.save();
@@ -1580,6 +1604,7 @@
   }
   // 光标移过的格子上有没有炮塔 / TNT（有就要重画射程、爆炸圈）；挑了东西时，光标在哪都要重画
   function skyHoverMatters(a, b) {
+    if (isPulse(game.state)) return false;
     var st = game.state, has = function (c) {
       var i = cellIdxOf(st, c);
       return i >= 0 && ((st.sky.item[i] && st.board[i] >= 0) || st.sky.fuse[i] > 0);
@@ -1660,6 +1685,7 @@
     $('mode-' + cardOf(mode)).checked = true;
     moveThumb($('mode-seg'));
     boardVariant($('board-variant'), 'board-variant', mode, false);
+    $('sky-seed-row').hidden = $('sky-seed').disabled = mode !== 'siege';
     $('mode-note').textContent = t('modeNote.' + cardOf(mode));
     $('opt-hints').checked = prefs.hints;
     $('opt-sound').checked = prefs.sound;
@@ -1750,8 +1776,8 @@
       entries.push(entry);
     });
     if (entries.length < 2 || !Engine.validCount(mode, entries.length)) return null;
-    // 机关阵、推字：每局随机摆字
-    return Engine.buildConfig(mode, entries, { seed: layoutSeed() });
+    var chosen = mode === 'siege' && $('sky-seed').validity.valid && $('sky-seed').valueAsNumber;
+    return Engine.buildConfig(mode, entries, { seed: chosen || layoutSeed() });
   }
 
   /* ================= 大师搜索与大模型电脑 ================= */
@@ -2158,7 +2184,16 @@
     demo.state = Engine.createGame(Engine.buildConfig(mode, Engine.MODES[mode].seats.slice(0, n).map(function (s, i) { return { seat: i }; }), { seed: layoutSeed() }));
     demo.anim = null;
     demo.mode = mode;
+    demo.view.camera = isPulse(demo.state) ? { x: 0, y: 0, n: 16, css: demo.view.css, tight: true } : null;
     $('demo-label').innerHTML = modeIcon(mode) + '<b>' + escapeHtml(modeLabel(mode)) + '</b>';
+  }
+
+  function demoFollow(move) {
+    var cam = demo.view.camera;
+    if (!cam) return;
+    cam.x = move.x + 1 - cam.n / 2;
+    cam.y = move.y + 1 - cam.n / 2;
+    camClamp(cam, demo.state.size);
   }
 
   function demoStep() {
@@ -2178,6 +2213,7 @@
     if (move) {
       var p = st.current;
       Engine.applyAction(st, { type: 'place', piece: move.piece, orient: move.orient, x: move.x, y: move.y, z: move.z, item: move.item });
+      demoFollow(move);
       demo.anim = { cells: Engine.placementIndices(st, move.piece, move.orient, move.x, move.y, move.z), player: p, t0: performance.now() };
       animate();
     }
@@ -2211,6 +2247,7 @@
         demoNew();
         for (var k = 0; k < 44 && !demo.state.over; k++) {
           var m = AI.chooseMove(demo.state, 'normal');
+          demoFollow(m);
           Engine.applyAction(demo.state, { type: 'place', piece: m.piece, orient: m.orient, x: m.x, y: m.y, z: m.z, item: m.item });
         }
       }
@@ -2401,7 +2438,7 @@
     $('rot-ccw').title = t(cube ? 'ctl.turnLeft' : 'ctl.rotLeft');
     $('rot-cw').title = t(cube ? 'ctl.turnRight' : 'ctl.rotRight');
     $('flip-btn').title = t(isCube() ? 'ctl.tipForward' : cube ? 'ctl.flipOver' : 'ctl.flip');
-    $('keys-help').textContent = t(cube ? (isCube() ? 'keys.cube' : 'keys.prism') : game.state.sky ? 'keys.sky' : 'keys.flat');
+    $('keys-help').textContent = t(cube ? (isCube() ? 'keys.cube' : 'keys.prism') : isPulse(game.state) ? 'pulse.keys' : game.state.sky ? 'keys.sky' : 'keys.flat');
   }
 
   function resetSelection() {
@@ -2435,6 +2472,7 @@
     game.item = null;
     game.pending = null;
     var st = game.state;
+    if (isPulse(st) && st.lastMove && (st.over || !ownPlayers().length)) camCenterOn(cellsToIdx(st, st.lastMove.cells), false);
     if (st.over) {
       saveGame();
       clearTimeout(game.endTimer);
@@ -2580,7 +2618,11 @@
   // 空岛床战：发射、放东西、爆炸、染色、炮击、拆床、坠落、出局
   function skyNote(st, ev, notes) {
     var who = function (q) { return nameOf(st.players[q]); };
-    if (ev.type === 'launch') {
+    if (ev.type === 'pulse') {
+      if (ev.hits.length) sound('hit');
+    } else if (ev.type === 'supply') {
+      notes.push(who(ev.player) + ' · ' + t('pulse.refill'));
+    } else if (ev.type === 'launch') {
       var lit = ev.item === Engine.ITEM.TNT || ev.item === Engine.ITEM.ELASTIC;
       notes.push(t(lit ? 'sky.launchTnt' : 'sky.launch', { name: who(ev.player), item: itemLabel(ev.item), n: ev.item === Engine.ITEM.TNT ? Engine.SKY.FUSE : Engine.SKY.ELASTIC_FUSE }));
       sound('select');
@@ -2602,7 +2644,8 @@
       notes.push(t(ev.tnt ? 'sky.shotTnt' : ev.obs != null ? 'sky.shotObs' : 'sky.shot', { name: who(ev.player), victim: who(ev.owner) }));
       sound('hit');
     } else if (ev.type === 'bedhit') {
-      notes.push(t('sky.bedhit', { name: who(ev.player), victim: who(ev.victim), n: ev.hp }));
+      notes.push(isPulse(st) ? who(ev.player) + ' → ' + who(ev.victim) + ' 💔 −1' :
+        t('sky.bedhit', { name: who(ev.player), victim: who(ev.victim), n: ev.hp }));
       sound('hit');
     } else if (ev.type === 'bed') {
       notes.push(t('sky.bed', { name: who(ev.player), victim: who(ev.victim) }));
@@ -2619,6 +2662,13 @@
   function modeStatus() {
     var st = game.state;
     if (!st || st.over) return '';
+    if (isPulse(st)) {
+      if (game.showCuts) return t('pulse.cutTip');
+      if (canAct() && game.item) return t('pulse.power');
+      var pv = st.lastMove && st.lastMove.sky && st.lastMove.sky[0];
+      if (pv && pv.type === 'pulse' && pv.hits.length) return nameOf(st.players[pv.player]) + ' · ' + t('pulse.loss', { n: pv.hits.filter(function (h) { return !h.shield; }).length, m: pv.drops.length });
+      return t('pulse.legend');
+    }
     if (st.sky) return t('sky.round', { n: st.sky.round, m: st.sky.rounds }) + '\n' + t('sky.legend');
     if (st.blockMode !== 'bombs') return '';
     var on = 0, lit = 0;
@@ -2869,7 +2919,9 @@
       : game.anchors && game.anchors.list.length ? game.anchors.list : topo.cells;
     var best = list[0], bd = Infinity;
     list.forEach(function (i) {
-      if (topo.centerDist[i] < bd) { bd = topo.centerDist[i]; best = i; }
+      var cam = isPulse(game.state) && (game.camTo || skyCam());
+      var dist = cam ? Math.hypot(i % topo.cols - cam.x - cam.n / 2, Math.floor(i / topo.cols) - cam.y - cam.n / 2) : topo.centerDist[i];
+      if (dist < bd) { bd = dist; best = i; }
     });
     if (topo.dims === 3) {
       var c = View3D.coordOf(topo, best);
@@ -2930,7 +2982,9 @@
       };
     }
     // 空岛床战：悬停在炮塔 / TNT 上，看它够得着哪里（谁的回合都行）
-    if (st.sky) {
+    if (isPulse(st)) {
+      if (game.showCuts) ov.cuts = bridgeCuts(st);
+    } else if (st.sky) {
       var hr = itemReach(st, cellIdxOf(st, game.hover));
       if (hr) { hr.color = palette.colors[st.players[hr.owner].color] || palette.ink; ov.inspect = hr; }
     }
@@ -2980,6 +3034,7 @@
 
   function selectPiece(pi) {
     if (!canAct() || !cur().remaining[pi]) return;
+    if (isPulse(game.state) && game.state.set.pieces[pi].id === 'O4') game.item = null;
     if (game.sel.piece === pi) {
       game.sel.piece = -1;
       game.hint = null;
@@ -2993,6 +3048,7 @@
         if (prefs.hints) snapGhostToLegal();
       }
       clampGhost();
+      if (isPulse(game.state)) camEnsure(pieceCells(game.state), 1);
       // 让方向键 / 回车直接作用于棋盘
       try { $('board').focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
     }
@@ -3091,7 +3147,7 @@
       return false;
     }
     // 挑了东西还没定位置：黑曜石 / 炮塔在光标那格正好能放就一起放下；否则先把棋子定住，再点一格放东西（发射的东西点一个方向）
-    if (st.sky && game.item && game.item.at == null) {
+    if (st.sky && !isPulse(st) && game.item && game.item.at == null) {
       var it = isLaunch(game.item.k) ? null : skyItemAt(st, Engine.placementIndices(st, m.piece, m.orient, m.x, m.y));
       if (!it) {
         game.pending = m;
@@ -3109,7 +3165,7 @@
 
   function submitMove(m) {
     var st = game.state;
-    if (st.sky && game.item && game.item.at != null) m.item = Engine.cleanItem(game.item);
+    if (st.sky && game.item && (isPulse(st) || game.item.at != null)) m.item = Engine.cleanItem(game.item);
     resetSelection();
     game.pending = null;
     if (isOnlineGame()) {
@@ -3137,7 +3193,7 @@
     game.anchors = Engine.anchorMask(st.board, st.topo, st.current, st.players[st.current], forb, st);
     game.perPiece = Engine.movesPerPiece(st, st.current);
     // 空岛床战：绿色岛面上几乎处处能下，点太密反而看不清，只在虚空里标点
-    game.anchorDots = st.sky ? game.anchors.list.filter(function (i) { return !st.sky.land[i]; }) : game.anchors.list;
+    game.anchorDots = st.sky && !isPulse(st) ? game.anchors.list.filter(function (i) { return !st.sky.land[i]; }) : game.anchors.list;
   }
 
   function itemName(k) { return t('item.' + ITEM_KEY[k]); }
@@ -3368,7 +3424,7 @@
   // 空岛床战里点了棋盘上的一格：挑了发射的东西时点方向，挑了黑曜石 / 炮塔时点自己的方块；用掉了这次点击就返回 true
   function skyItemClick(cell) {
     var st = game.state, it = game.item;
-    if (!st.sky || !it) return false;
+    if (!st.sky || isPulse(st) || !it) return false;
     var ci = cellIdxOf(st, cell);
     game.hover = cell;
     if (isLaunch(it.k)) {
@@ -3452,6 +3508,7 @@
   }
   // 棋盘上的空岛预览：会挨炮的格子；发射的方向箭头、路线和落点；黑曜石 / 炮塔能放的格子和放上去的样子
   function skyOverlay(ov, st, cells) {
+    if (isPulse(st)) { ov.pulse = pulsePreview(st, cells); return; }
     var it = game.item;
     if (cells) ov.danger = turretDanger(st, cells).cells;
     if (!it) return;
@@ -3497,6 +3554,7 @@
   function modePreview() {
     var st = game.state;
     if (!st || !canAct() || st.topo.dims === 3) return '';
+    if (isPulse(st)) return pulseText(st);
     if (st.sky) return skyPreviewText(st);
     if (st.blockMode !== 'bombs' || game.sel.piece < 0) return '';
     var m = ghostMove();
@@ -3569,10 +3627,96 @@
     for (var k = 0; k < Engine.SKY.BED_HP; k++) s += k < pl.bedHp ? '❤️' : '🖤';
     return s;
   }
+  function isPulse(st) { return !!(st && st.sky && st.sky.version === 9); }
+  function squareGuard(st) { return game.sel.piece >= 0 && st.set.pieces[game.sel.piece].id === 'O4'; }
+  function pulsePreview(st, cells) {
+    var m = ghostMove();
+    if (!m || !cells) return null;
+    m.item = game.item;
+    return Engine.Sky.preview(st, st.current, m, cells);
+  }
+  function pulseText(st) {
+    var pv = pulsePreview(st, pieceCells(st));
+    if (!pv) return '';
+    var parts = [pv.guard ? t('pulse.guard') : t('pulse.range', { n: pv.range })];
+    if (pv.guard) parts.push('🛡 +' + (pieceCells(st).length + pv.links.filter(function (i) { return !st.sky.shield[i]; }).length));
+    if (pv.flags.length) parts.push('⚑ +' + pv.flags.length);
+    if (pv.beds.length) parts.push('💔 ' + pv.beds.map(function (q) { return nameOf(st.players[q]); }).join(' + '));
+    if (pv.hits.length) parts.push(t('pulse.loss', { n: pv.hits.filter(function (h) { return !h.shield; }).length, m: pv.drops.length }));
+    var shields = pv.hits.filter(function (h) { return h.shield; }).length;
+    if (shields) parts.push('🛡 −' + shields);
+    if (pv.links.length >= 2 && (game.item || cur().energy < Engine.Sky.CAP)) parts.push('◇ +1');
+    parts.push('⚡ ' + cur().energy + ' → ' + pv.energy);
+    return parts.join(' · ');
+  }
+
+  function pulseControl(key) {
+    var st = game.state, cam = skyCam();
+    if (!isPulse(st)) return;
+    if ((key === 'base' || key === 'last') && cam) {
+      var cells = key === 'last' && st.lastMove ? cellsToIdx(st, st.lastMove.cells) : dockOwner().bedCells;
+      camCenterOn(cells, true);
+    } else if (key === 'cuts') {
+      game.showCuts = !game.showCuts;
+    } else {
+      if (!canAct() || squareGuard(st)) return;
+      var item = +key ? { k: +key } : null;
+      if (item && Engine.skyItemCheck(st, st.current, item)) return;
+      game.item = item;
+      sound('select');
+    }
+    renderDock();
+    drawBoard();
+  }
+
+  function pulseDock(box, owner, active) {
+    var st = game.state, cam = skyCam(), S = Engine.Sky;
+    var free = active && squareGuard(st), mode = active && game.item ? game.item.k : 0;
+    var n = S.mines(st, owner.index);
+    function button(k, label, on, disabled, title) {
+      return '<button type="button" data-pulse="' + k + '" aria-pressed="' + !!on + '" title="' +
+        escapeHtml(title || label) + '"' + (disabled ? ' disabled' : '') + '>' + escapeHtml(label) + '</button>';
+    }
+    var stats = '<div class="pulse-stats" title="' + th('pulse.map') + ' #' + (st.seed || 1) + '"><b>' + th('sky.round', { n: st.sky.round, m: st.sky.rounds }) +
+      '</b><span>' + bedText(owner) + '</span><span>💎 ' + n + '</span><b>⚡ ' + owner.energy + '/' + S.CAP +
+      (n && owner.energy < S.CAP ? ' +1' : '') + '</b>' +
+      (owner.bed && st.sky.round <= st.sky.rounds / 2 ? '<span title="' + th('tour.start.siege') + '">↻ ' + (st.sky.rounds / 2 + 1) + '</span>' : '') + '</div>';
+    var actions = '<div class="pulse-bar">' +
+      button(0, t('pulse.basic'), !free && !mode, !active || free, t('tour.rule.sky')) +
+      button(S.SURGE, t('pulse.surge') + ' · 2⚡', mode === S.SURGE, !active || free || owner.energy < S.COST, t('pulse.power')) +
+      button(S.GUARD, t('pulse.guard') + (free ? ' · 0' : ' · 2⚡'), free || mode === S.GUARD, !active || free || owner.energy < S.COST, t('pulse.power')) +
+      '</div>';
+    var controls = '<div class="pulse-controls">' +
+      button('cuts', t('pulse.cuts'), game.showCuts, false, t('pulse.cutTip')) +
+      button('base', t('pulse.base')) + button('last', t('pulse.last'), false, !st.lastMove) + '</div>';
+    var html = stats + '<div class="pulse-hud">' + (cam ? '<span class="mini-slot" title="' + th('sky.minimap') + '"></span>' : '') +
+      '<div>' + actions + controls + '</div></div>';
+    if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
+    var slot = box.querySelector('.mini-slot');
+    if (slot && miniCanvas().parentNode !== slot) { slot.appendChild(mini.canvas); mini.key = ''; }
+    drawMinimap();
+  }
+
+  // 数字表示这一格被移走后，额外失去支撑的同色格数。
+  var cutCache = {};
+  function bridgeCuts(st) {
+    if (cutCache.st === st && cutCache.n === st.actions.length) return cutCache.list;
+    var list = [];
+    st.board.forEach(function (p, i) {
+      if (p < 0 || st.sky.shield[i]) return;
+      var n = Engine.Sky.unsupported(st, [i]).length;
+      if (n) list.push({ i: i, n: n });
+    });
+    cutCache = { st: st, n: st.actions.length, list: list };
+    return list;
+  }
+
   function renderShop(owner, active) {
     var box = $('items'), st = game.state;
     box.hidden = !st.sky;
     if (box.hidden) return;
+    box.setAttribute('aria-label', t(isPulse(st) ? 'tour.shopTitle' : 'item.group'));
+    if (isPulse(st)) return pulseDock(box, owner, active);
     var inc = Engine.skyIncome(st, owner.index);
     var pill = function (cls, title, icon, n, plus) {
       return '<span class="res-pill ' + cls + '" title="' + escapeHtml(t(title)) + '">' + icon + n + '<small>+' + plus + '</small></span>';
@@ -3613,15 +3757,24 @@
     game.camTo = null;
     game.edge = null;
     game.pan = null;
+    game.showCuts = false;
     if (!st || !st.sky) { v.camera = null; return; }
-    v.camera = { x: 0, y: 0, n: camCells(v.css || 600, st.topo.cols), css: v.css };
+    v.camera = { x: 0, y: 0, n: camCells(v.css || 600, st.topo.cols), css: v.css, tight: isPulse(st) };
     var own = ownPlayers(), p = own.length ? own[0] : st.current;
     game.camFor = canAct() ? st.current : -1;
     camCenterOn(camFocusCells(p), false);
   }
-  // 看一家时对准哪里：床还在就是床，没了就是他的方块
+  // 同屏轮换优先回到该玩家最近还在的前线。
   function camFocusCells(p) {
     var st = game.state, pl = st.players[p], out = [];
+    if (isPulse(st)) {
+      for (var j = st.actions.length - 1; j >= 0; j--) {
+        var a = st.actions[j];
+        if (a.player !== p || a.type !== 'place') continue;
+        var front = Engine.placementIndices(st, a.piece, a.orient, a.x, a.y).filter(function (i) { return st.board[i] === p; });
+        if (front.length) return front;
+      }
+    }
     if (pl.bed) return pl.bedCells;
     for (var i = 0; i < st.board.length; i++) if (st.board[i] === p) out.push(i);
     return out.length ? out : pl.bedCells;
@@ -3629,6 +3782,7 @@
   function camCenterOn(cells, smooth) {
     var cam = skyCam(), st = game.state;
     if (!cam || !cells.length) return;
+    if (isPulse(st)) { game.edge = null; game.lastPtr = null; }
     var cols = st.topo.cols, x = 0, y = 0;
     cells.forEach(function (i) { x += (i % cols + 0.5) / cells.length; y += (Math.floor(i / cols) + 0.5) / cells.length; });
     camGo({ x: x - cam.n / 2, y: y - cam.n / 2 }, smooth);
@@ -3637,7 +3791,7 @@
   function camGo(to, smooth) {
     var cam = skyCam();
     if (!cam) return;
-    to = { x: to.x, y: to.y, n: cam.n };
+    to = { x: to.x, y: to.y, n: cam.n, tight: cam.tight };
     camClamp(to, game.state.topo.cols);
     if (smooth && !REDUCED_MOTION) {
       game.camTo = to;
@@ -3659,6 +3813,7 @@
       x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     });
     var base = game.camTo || cam, nx = base.x, ny = base.y;
+    if (isPulse(st)) { game.edge = null; game.lastPtr = null; }
     if (x0 - m < nx) nx = x0 - m; else if (x1 + 1 + m > nx + cam.n) nx = x1 + 1 + m - cam.n;
     if (y0 - m < ny) ny = y0 - m; else if (y1 + 1 + m > ny + cam.n) ny = y1 + 1 + m - cam.n;
     if (nx !== base.x || ny !== base.y) camGo({ x: nx, y: ny }, true);
@@ -3744,6 +3899,7 @@
       var cam = skyCam(), st = game.state;
       if (!cam) return;
       var r = c.getBoundingClientRect(), size = st.topo.cols;
+      if (isPulse(st)) { game.lastPtr = null; game.edge = null; }
       camGo({ x: (e.clientX - r.left) / r.width * size - cam.n / 2, y: (e.clientY - r.top) / r.height * size - cam.n / 2 }, false);
       drawBoard();
     };
@@ -3763,6 +3919,8 @@
     if (!c || !c.isConnected || !cam) return;
     var css = c.clientWidth || 88, dpr = Math.min(3, window.devicePixelRatio || 1), W = Math.max(48, Math.round(css * dpr));
     var key = [st.actions.length, st.over, cam.x.toFixed(2), cam.y.toFixed(2), cam.n, W, themeVersion].join('|');
+    var m = isPulse(st) && canAct() && game.sel.piece >= 0 && ghostMove();
+    if (m) key += '|' + [m.piece, m.orient, m.x, m.y, game.item && game.item.k].join(',');
     if (mini.key === key && mini.st === st) return;
     mini.key = key;
     mini.st = st;
@@ -3795,9 +3953,28 @@
     });
     g.fillStyle = '#e0452b';
     for (i = 0; i < st.topo.n; i++) {
-      if (!(sky.fuse[i] > 0)) continue;
+      if (!sky.fuse || !(sky.fuse[i] > 0)) continue;
       x = i % size; y = (i - x) / size;
       g.beginPath(); g.arc((x + 0.5) * s, (y + 0.5) * s, Math.max(1.5, s * 0.9), 0, Math.PI * 2); g.fill();
+    }
+    if (isPulse(st)) {
+      var pv = m && pulsePreview(st, pieceCells(st));
+      if (st.lastMove) {
+        var a = cellsToIdx(st, st.lastMove.cells)[0];
+        g.strokeStyle = '#ffef83';
+        g.lineWidth = dpr * 1.5;
+        g.beginPath();
+        g.arc((a % size + 0.5) * s, (Math.floor(a / size) + 0.5) * s, 2.5 * s, 0, 2 * Math.PI);
+        g.stroke();
+      }
+      if (pv) pv.rays.forEach(function (ray) {
+        g.strokeStyle = ray.flag ? '#057954' : pv.hits.some(function (h) { return h.cell === ray.to; }) || pv.beds.indexOf(ray.bed) >= 0 ? '#9c2543' : '#30577a';
+        g.lineWidth = dpr * 1.5;
+        g.beginPath();
+        g.moveTo((ray.from % size + 0.5) * s, (Math.floor(ray.from / size) + 0.5) * s);
+        g.lineTo((ray.to % size + 0.5) * s, (Math.floor(ray.to / size) + 0.5) * s);
+        g.stroke();
+      });
     }
     g.lineWidth = Math.max(1.5, dpr * 1.5);
     g.strokeStyle = 'rgba(20,24,36,0.85)';
@@ -3821,9 +3998,18 @@
       game.ghost = { x: move.x + o.pivot[0], y: move.y + o.pivot[1] };
     }
     game.hint = move;
-    if (skyCam()) camEnsure(Engine.placementIndices(game.state, move.piece, move.orient, move.x, move.y), 2);
+    if (isPulse(game.state)) {
+      var cells = Engine.placementIndices(game.state, move.piece, move.orient, move.x, move.y);
+      var pv = Engine.Sky.preview(game.state, game.state.current, move, cells);
+      var focus = cells.concat(pv.rays.filter(function (r) { return r.flag || r.bed != null || r.owner != null; }).map(function (r) { return r.to; }));
+      camEnsure(focus, 1);
+      camEnsure(cells, 2);
+    } else if (skyCam()) camEnsure(Engine.placementIndices(game.state, move.piece, move.orient, move.x, move.y), 2);
     var extra = '';
-    if (game.state.sky) {
+    if (isPulse(game.state)) {
+      game.item = move.item || null;
+      if (move.item) extra = ' · ' + t(move.item.k === Engine.Sky.GUARD ? 'pulse.guard' : 'pulse.surge');
+    } else if (game.state.sky) {
       game.pending = null;
       var prevItem = game.item;
       game.item = move.item ? Engine.cleanItem(move.item) : null;
@@ -3837,6 +4023,7 @@
     game.hintLockCell = game.hover ? copyCell(game.hover) : null;
     toast(t('toast.hint', { piece: pieceName(piece) }) + extra);
     renderDock();
+    if (isPulse(game.state)) drawBoard();
     animate();
   }
 
@@ -3991,6 +4178,7 @@
   function renderGame() {
     syncGameplay();
     if (!game.state || $('game').hidden) return;
+    $('game').classList.toggle('sky-pulse', isPulse(game.state));
     renderTurn();
     renderPlayers();
     renderDock();
@@ -4038,6 +4226,7 @@
         text = t('turn.asking', who) + (secs >= 2 ? t('turn.seconds', { n: secs }) : '');
       } else text = t('turn.thinking', who);
     }
+    if (isPulse(st) && !st.over && !replaying && st.players.length === 2 && !cur().bed) text = t('pulse.reply') + ' · ' + text;
     root.style.setProperty('--turn', color);
     $('turn-text').textContent = text;
     if (tableActive()) {
@@ -4130,7 +4319,7 @@
       }
       // 空岛床战：床和耐久、三种资源、方块格数、拆床数
       if (st.sky) {
-        var tagsS = [bedText(pl), '🪙' + (pl.coins || 0), '💎' + (pl.dia || 0), '💚' + (pl.em || 0), '🧱' + Engine.blocksOf(st, p)];
+        var tagsS = isPulse(st) ? [bedText(pl), '⚡' + pl.energy, '💎' + Engine.Sky.mines(st, p), t('end.score', { n: Engine.skyScore(st, p) })] : [bedText(pl), '🪙' + (pl.coins || 0), '💎' + (pl.dia || 0), '💚' + (pl.em || 0), '🧱' + Engine.blocksOf(st, p)];
         if (pl.kills) tagsS.push('⚔️' + pl.kills);
         stateText += '<span class="pcard-tags">' + tagsS.map(function (x) { return '<i>' + escapeHtml(x) + '</i>'; }).join('') + '</span>';
       }
@@ -4328,14 +4517,15 @@
       title = winnersText(st);
     }
     $('end-title').textContent = title;
-    $('end-note').textContent = t(st.sky ? 'end.noteSky' : st.pieceAt ? 'end.noteBombs' : st.players[0].noBonus ? 'end.noteNoBonus' : 'end.noteBonus');
+    $('end-note').textContent = t(isPulse(st) ? 'pulse.end' : st.sky ? 'end.noteSky' : st.pieceAt ? 'end.noteBombs' : st.players[0].noBonus ? 'end.noteNoBonus' : 'end.noteBonus');
+    if (isPulse(st)) $('end-note').textContent += ' · ' + t('pulse.map') + ' #' + (st.seed || 1);
     $('end-rows').innerHTML = rows.map(function (r, k) {
       var tag = st.sky ? (r.alive ? (r.bed ? 'end.tagBed' : 'end.tagAlive') : 'end.tagOut') : r.monoLast ? 'end.tagMono' : r.allPlaced ? 'end.tagAll' : r.player.resigned ? 'end.tagStopped' : '';
       return '<tr style="--i:' + k + '">' +
         '<td><span class="rank' + (r.rank === 1 ? ' first' : '') + '">' + r.rank + '</span></td>' +
         '<td><span class="who" style="--c:' + colorVar(r.player) + '"><i></i><span>' + escapeHtml(nameOf(r.player)) +
         (tag ? '<span class="bonus">' + th(tag) + '</span>' : '') + '</span></span></td>' +
-        '<td class="num left">' + (st.sky ? th('end.blocks', { n: r.territory }) + (r.kills ? ' ⚔️' + r.kills : '') + '<small>' + th('end.score', { n: r.score }) + '</small>' :
+        '<td class="num left">' + (st.sky ? th('end.blocks', { n: r.territory }) + (isPulse(st) ? ' · 💎 ' + Engine.Sky.mines(st, r.index) + ' · 💔 ' + r.player.hits : r.kills ? ' ⚔️' + r.kills : '') + '<small>' + th('end.score', { n: r.score }) + '</small>' :
           r.territory != null ? th('end.territory', { n: r.territory }) + (r.stars ? ' ⭐' + r.stars : '') + '<small>' + (r.stars ? th('end.score', { n: r.score }) + ' · ' : '') + th('end.pieces', { n: r.piecesLeft }) + '</small>' :
           th('end.pieces', { n: r.piecesLeft }) + '<small>' + th('end.cells', { n: r.remainingSquares }) + '</small>') + '</td>' +
         '</tr>';
@@ -4640,6 +4830,7 @@
     game.anim = forward && last.type === 'place' && st.lastMove
       ? { cells: cellsToIdx(st, st.lastMove.cells), player: last.player, t0: performance.now() } : null;
     if (game.anim) sound('place', true);
+    if (isPulse(st)) camCenterOn(st.lastMove ? cellsToIdx(st, st.lastMove.cells) : st.players[0].bedCells, false);
     renderGame();
     animate();
   }
@@ -4684,10 +4875,18 @@
   function buildReplayMoves() {
     var st = game.state;
     var set = st.set;
+    var events = isPulse(st) ? Engine.replay(game.config, replay.rec.actions).events : [];
+    var highlights = {};
+    events.forEach(function (ev) {
+      if (ev.type !== 'pulse') return;
+      highlights[ev.at] = (ev.flags.length ? ' ⚑' + ev.flags.length : '') + (ev.beds.length ? ' 💔' : '') + (ev.drops.length ? ' ↓' + ev.drops.length : '') +
+        (ev.guard ? ' 🛡' : ev.range > Engine.Sky.RANGE - set.pieces[replay.rec.actions[ev.at - 1].piece].size ? ' ⚡' : '');
+    });
     var items = ['<li><button type="button" data-step="0" style="--c:var(--line)"><span class="rp-n">0</span><i aria-hidden="true"></i><span class="rp-who">' + th('rp.start') + '</span></button></li>'];
     replay.rec.actions.forEach(function (a, i) {
       var pl = st.players[a.player];
       var what = a.type === 'place' ? pieceName(set.pieces[a.piece]) : t('rp.stopped');
+      if (highlights[i + 1]) what += highlights[i + 1];
       items.push('<li><button type="button" data-step="' + (i + 1) + '" style="--c:' + colorVar(pl) + '">' +
         '<span class="rp-n">' + (i + 1) + '</span><i aria-hidden="true"></i>' +
         '<span class="rp-who">' + escapeHtml(nameOf(pl)) + '</span><span class="rp-what">' + escapeHtml(what) + '</span>' +
@@ -5059,12 +5258,23 @@
       { target: 'players', title: 'tour.playersTitle', body: 'tour.players' },
       { target: 'help-btn', title: 'tour.helpTitle', body: 'tour.help' }
     ];
-    if (fam === 'sky') steps.splice(3, 0, { target: 'items', title: 'tour.shopTitle', body: 'tour.shop' });
+    if (fam === 'sky') {
+      steps.splice(3, 0, { target: 'items', title: 'tour.shopTitle', body: 'tour.shop' });
+      if (isPulse(game.state)) {
+        steps[1].diagram = 'square';
+        steps[2].diagram = 'pulse';
+        steps[2].extra = 'pulse.sail';
+        steps[0].extra = 'pulse.end';
+      } else {
+        for (var i = 0; i < 4; i++) steps[i].body = 'legacy.' + steps[i].body;
+        steps[3].title = 'legacy.tour.shopTitle';
+      }
+    }
     return steps;
   }
 
   function maybeStartTour() {
-    if (!game.state || isReplay() || toursSeen()[game.state.mode]) return;
+    if (!game.state || isReplay() || toursSeen()[isPulse(game.state) ? 'siege9' : game.state.mode]) return;
     startTour(game.state.mode);
   }
 
@@ -5086,7 +5296,7 @@
   function endTour() {
     if (!tour.steps) return;
     var seen = toursSeen();
-    seen[tour.mode] = 1;
+    seen[isPulse(game.state) ? 'siege9' : tour.mode] = 1;
     save(STORE_TOURS, seen);
     tour.steps = null;
     game.touring = false;
@@ -5242,6 +5452,16 @@
   }
 
   function tourDiagram(fam) {
+    if (fam === 'pulse') {
+      // T 四有三个末端，左右两路和下方一条命中线路。
+      return '<svg aria-hidden="true" viewBox="0 0 200 104" width="100%" height="140">' +
+        '<path d="M78 24H20m102 0h58M100 51v42" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/>' +
+        '<path d="M18 24l9-5v10zM182 24l-9-5v10z" fill="currentColor"/>' +
+        '<path d="M71 15h18v18H71zM91 15h18v18H91zM111 15h18v18h-18zM91 35h18v18H91z" fill="var(--tc)"/>' +
+        '<path d="M71 85h18v18H71zM91 85h18v18H91zM111 85h18v18h-18z" fill="var(--danger)"/>' +
+        '<path d="M100 55v33m-5-6 5 6 5-6" stroke="var(--danger)" stroke-width="3" fill="none"/>' +
+        '<path d="M94 88l12 12m0-12-12 12" stroke="white" stroke-width="2"/></svg>';
+    }
     var G = Pieces.GEOMETRY;
     var H = Pieces.H;
     var figs = [];
@@ -5889,7 +6109,7 @@
       if (game.pan && game.pan.id === e.pointerId) {
         var pan = game.pan;
         game.pan = null;
-        if (!pan.moved && pan.tap) toast(t('item.pickTray'));
+        if (!pan.moved && pan.tap) toast(t(isPulse(game.state) ? 'toast.pickTray' : 'item.pickTray'));
         return;
       }
       if (orbit) {
@@ -5993,6 +6213,10 @@
       if (k === 'r') { rotate(e.shiftKey ? -1 : 1); return; }
       if (k === 'f') { flip(); return; }
       if (k === 'h') { giveHint(); return; }
+      if (isPulse(game.state) && ['1', '2', '3', 'v', 'l', 'b'].indexOf(k) >= 0) {
+        pulseControl({ 1: 0, 2: Engine.Sky.SURGE, 3: Engine.Sky.GUARD, v: 'base', l: 'last', b: 'cuts' }[k]);
+        return;
+      }
       if (tableActive()) {
         if (k === 'g') { roll(); return; }
         if (k === 'v') { toggleTopView(); return; }
@@ -6007,7 +6231,7 @@
       } else if (k === 'e') { rotate(-1); return; }
       if (key === 'Escape') {
         if (game.pending) { game.pending = null; toast(t('item.unplace')); renderDock(); drawBoard(); return; }
-        if (game.item) { clearItem(true); return; }
+        if (game.item) { clearItem(!isPulse(game.state)); return; }
         if (game.sel.piece >= 0) { game.sel.piece = -1; game.hint = null; renderDock(); drawBoard(); }
         return;
       }
@@ -6040,7 +6264,7 @@
       var cfg = buildLocalConfig();
       if (!cfg) {
         var err = $('setup-error');
-        err.textContent = t(Engine.MODES[prefs.mode].counts ? 'setup.errGemblo' : 'setup.errFew');
+        err.textContent = t(prefs.mode === 'siege' ? 'err.sky_count' : Engine.MODES[prefs.mode].counts ? 'setup.errGemblo' : 'setup.errFew');
         err.hidden = false;
         return;
       }
@@ -6142,6 +6366,8 @@
       joinRoom(b.dataset.join).then(function () { setOnlineBusy(false); });
     });
     $('items').addEventListener('click', function (e) {
+      var control = e.target.closest('[data-pulse]');
+      if (control && !control.disabled) { pulseControl(control.dataset.pulse); return; }
       var b = e.target.closest('.item-btn');
       if (b && !b.disabled) pickItem(+b.dataset.k);
     });
@@ -6240,7 +6466,11 @@
 
     // 对局
     document.querySelectorAll('.rules-open').forEach(function (b) {
-      b.addEventListener('click', function () { openDialog('rules-dialog'); });
+      b.addEventListener('click', function () {
+        var legacy = !$('game').hidden && game.state && game.state.sky && !isPulse(game.state);
+        document.querySelector('[data-i18n-html="rules.siegeHtml"]').innerHTML = t(legacy ? 'legacy.rules.siegeHtml' : 'rules.siegeHtml');
+        openDialog('rules-dialog');
+      });
     });
     $('rules-close').addEventListener('click', function () { closeDialog('rules-dialog'); });
     bindLlmDialog();
@@ -6425,7 +6655,7 @@
     $('confirm-dialog').addEventListener('cancel', function () { finishConfirm(false); });
 
     window.addEventListener('resize', function () {
-      if (game.view && game.view.resize()) game.view.draw();
+      if (game.view && game.view.resize()) { game.view.draw(); drawMinimap(); }
       if (demo.view && demo.view.resize()) demo.view.draw();
       placeTour();
       moveThumb($('mode-seg'), true);
@@ -6457,6 +6687,8 @@
     document.querySelector('[data-i18n-html="rules.levelsHtml"]').setAttribute('data-i18n-html', 'rules.levelsNoLlmHtml');
   }
   initLang();
+  // 直达空岛的试玩入口，常规启动仍沿用玩家的选择。
+  if (location.hash === '#siege') { prefs.mode = 'siege'; prefs.tab = 'local'; }
   applyI18n();
   buildModeSeg();
   applyTheme();

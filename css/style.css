@@ -1614,3 +1614,50 @@ dialog.tour[open] { animation: fade-in .25s ease-out; }
   position: absolute; right: 2px; bottom: 1px;
   font-size: 10.5px; font-weight: 700; color: var(--ink-soft);
 }
+
+/* 空岛床战 v9。常驻小地图，保留完整托盘的空间。 */
+.pulse-hud { display: flex; gap: 6px; align-items: center; }
+.pulse-hud .mini-slot { width: 86px; height: 86px; flex-shrink: 0; }
+.pulse-hud > div { display: grid; gap: 6px; flex: 1; min-width: 0; }
+.pulse-stats, .pulse-controls, .pulse-bar { display: flex; gap: 4px; flex-wrap: wrap; }
+.pulse-stats {
+  font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
+  align-items: center; justify-content: space-between; color: var(--ink);
+}
+.pulse-hud button {
+  flex: 1; min-width: min-content; min-height: 34px; font: inherit; font-weight: 600; font-size: 12px;
+  padding: 4px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); cursor: pointer;
+}
+.pulse-controls button { font-size: 11px; color: var(--ink-soft); min-height: 28px; }
+.pulse-hud button:hover:enabled { border-color: var(--ink-soft); }
+.pulse-hud button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--c) 16%, var(--surface));
+  border-color: var(--c); color: var(--ink); box-shadow: inset 0 -2px var(--c);
+}
+.pulse-hud button:disabled:not([aria-pressed=true]) { color: var(--ink-soft); opacity: .68; cursor: default; }
+.dock:has(.pulse-hud):not(.replaying) { gap: 6px; }
+.dock:has(.pulse-hud) .word-hint { margin: 0; font-size: 12px; line-height: 1.4; }
+.dock:has(.pulse-hud) .keys { margin: 0; }
+#sky-seed-row { display: flex; align-items: center; gap: 12px; }
+#sky-seed { width: 12em; padding: 6px 10px; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+.sky-pulse .dock:not(.replaying) .word-hint { grid-row: 4; }
+.sky-pulse .dock:not(.replaying) .items { margin-bottom: 0; }
+.sky-pulse .pcard-tags { margin: 2px 0 0; display: flex; }
+@media (max-width: 1100px) {
+  .sky-pulse .pcard-state { display: block; font-size: 0; }
+  .sky-pulse .pcard-pieces, .sky-pulse .pcard-name small, .sky-pulse .pcard-bar { display: none; }
+  .sky-pulse .pcard-swatch { width: 14px; height: 14px; }
+  .sky-pulse .pcard { padding: 5px 7px; gap: 1px 5px; font-size: 12px; }
+  .sky-pulse .pcard-tags i { padding: 1px 3px; font-size: 10px; }
+}
+@media (max-width: 720px) {
+  .sky-pulse .game-layout { gap: 7px; }
+  .sky-pulse .dock:not(.replaying) { padding: 7px; gap: 5px; }
+  .sky-pulse .dock:not(.replaying) .dock-head { font-size: 12px; }
+  .sky-pulse .selected { grid-template-columns: 46px minmax(0, 1fr); }
+  .sky-pulse .sel-preview { width: 46px; height: 46px; padding: 2px; font-size: 10px; overflow: hidden; }
+  .sky-pulse .tray { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+  .sky-pulse .pulse-hud > div { gap: 4px; }
+  .sky-pulse .toast { top: auto; bottom: 4px; font-size: 11px; padding: 5px 12px; }
+}

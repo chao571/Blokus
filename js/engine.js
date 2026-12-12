@@ -3,9 +3,9 @@
  * 同时支持方格棋盘与三角格（六边形）棋盘。不依赖 DOM，可在浏览器和 Node 中运行。
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./pieces.js'));
-  else root.BlokusEngine = factory(root.BlokusPieces);
-})(typeof self !== 'undefined' ? self : this, function (Pieces) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./pieces.js'), require('./sky.js'));
+  else root.BlokusEngine = factory(root.BlokusPieces, root.SkyBeds);
+})(typeof self !== 'undefined' ? self : this, function (Pieces, Sky) {
   'use strict';
 
   var SETS = Pieces.SETS;
@@ -85,7 +85,7 @@
       bonus: false,
       seats: SIX
     },
-    // 空岛床战：很大的浮空群岛（2 人 40×40、4 人 48×48）。下层是棋子铺成的路和桥（原版的角接规则），上层是从床发射的东西和方块上的东西
+    // 空岛床战：角接搭桥，拼块末端发出脉冲。旧棋谱保留 v8。
     siege: {
       name: '空岛床战',
       shape: 'square',
@@ -1010,9 +1010,10 @@
    * 按座位生成对局配置。
    * entries: [{ seat, ...附加信息（name / type / level / owner 等）}]，按座位顺序。
    */
-  // opts.seed：机关阵、推字每局随机摆方块的种子（不给就用固定的经典摆法）
+  // opts.seed 决定机关阵、空岛布局。只有旧局显式传 skyVersion: 8。
   function buildConfig(mode, entries, opts) {
     var m = MODES[mode];
+    var legacy = m.siege && opts && opts.skyVersion === 8;
     var size = sizeFor(mode, entries.length);
     var height = heightFor(mode, entries.length);
     var topo = topologyFor(mode, size, height);
@@ -1033,12 +1034,13 @@
         return p;
       })
     };
+    if (m.siege) cfg.skyVersion = legacy ? 8 : 9;
     if (height) cfg.height = height;
     if ((m.infect || m.siege) && opts && Number.isInteger(opts.seed) && opts.seed > 0) cfg.seed = opts.seed;
     return cfg;
   }
 
-  /* ================= 空岛床战：下层是棋子铺成的路，上层是从床发射的东西和放在方块上的东西 ================= */
+  /* ================= 空岛床战（v9 见 sky.js，下方保留 v8 存档与回放规则） ================= */
   // 地图很大（2 人 40×40、4 人 48×48），一屏只看得到一部分。天上散着浮岛，其余是虚空：
   //   4 人：四角基地岛（8×8，床在中间），基地旁边一个 💎 小岛和一个 💚 小岛、四边的 💎 岛、对角线上的 💚 小岛、中央 💚 岛；
   //   2 人：左右两个基地岛面对面（两张床在同两行上），上下边各一个 💎 岛，💎 / 💚 小岛和中央 💚 岛大多在下半边。
@@ -1209,6 +1211,7 @@
   }
   // 炮塔的目标：射程内敌方的 TNT 优先，再是最近的一格敌方方块（黑曜石也打，打一次掉一层）；一样近时挑曼哈顿距离近的、上面有东西的、下标小的
   function turretTarget(state, p, at) {
+    if (state.sky.version === 9) return -1;
     var board = state.board, sky = state.sky, cols = state.topo.cols, best = -1, bk = null;
     skyArea(state, at, SKY.TURRET_RANGE).forEach(function (i) {
       var tnt = sky.fuse[i] > 0 && sky.owner[i] !== p, v = board[i];
@@ -1225,6 +1228,7 @@
   //   弹性 TNT：穿过空格和自己的方块，碰到敌方方块、床、TNT 或棋盘边就向右转，第三次停下的地方点着（引信 1 回合）。
   // 能从哪里发射：床，或者自己基地岛上自己的方块（床还在时）
   function skyOrigin(state, p, at) {
+    if (state.sky.version === 9) return false;
     var pl = state.players[p];
     if (!pl || !pl.bed) return false;
     return pl.bedCells.indexOf(at) >= 0 || (state.board[at] === p && state.sky.home[at] === p);
@@ -1260,6 +1264,7 @@
   }
   // p 现在能发射的所有起点和方向：[{ at, dir }]（床的两格在前，再是基地岛上自己的方块）
   function skyOrigins(state, p) {
+    if (state.sky.version === 9) return [];
     var pl = state.players[p], home = state.sky.home, board = state.board, out = [];
     if (!pl.bed) return out;
     out = pl.bedCells.slice();
@@ -1300,6 +1305,7 @@
   }
   // p 场上有几座炮塔
   function turretsOf(state, p) {
+    if (state.sky.version === 9) return 0;
     var n = 0, sky = state.sky, board = state.board;
     for (var i = 0; i < board.length; i++) if (sky.item[i] === ITEM.TURRET && board[i] === p) n++;
     return n;
@@ -1370,13 +1376,14 @@
   function skyCheckOut(state, ev) {
     state.players.forEach(function (pl, p) {
       if (pl.out || pl.bed || blocksOf(state, p) > 0) return;
-      pl.out = state.actions.length + 1;
+      pl.out = state.actions.length + (state.sky.version === 9 ? 0 : 1);
       pl.done = true;
       ev.push({ type: 'out', player: p });
     });
   }
   // 每回合的收入：{ c: 金币, d: 钻石, e: 绿宝石 }
   function skyIncome(state, p) {
+    if (state.sky.version === 9) return { energy: Sky.income(state, p) };
     var pl = state.players[p], board = state.board, land = state.sky.land, inc = { c: pl.bed ? SKY.INCOME_BED : SKY.INCOME_NOBED, d: 0, e: 0 };
     for (var i = 0; i < board.length; i++) {
       if (board[i] !== p) continue;
@@ -1387,6 +1394,7 @@
   }
   // 轮到 p：收入、棋子回手，然后自己的 TNT 倒数（到 0 爆炸）、炮塔开火，断桥坠落，结算出局
   function skyTurnStart(state, p) {
+    if (state.sky.version === 9) return Sky.turn(state, p);
     var sky = state.sky, pl = state.players[p], board = state.board, ev = [], i;
     var inc = skyIncome(state, p);
     pl.income = inc.c;
@@ -1439,6 +1447,10 @@
   function canPay(pl, cost) { return (pl.coins || 0) >= (cost.c || 0) && (pl.dia || 0) >= (cost.d || 0) && (pl.em || 0) >= (cost.e || 0); }
   // 这一手用的东西合不合规则（idxs：新棋子的格子，算作已经放下）→ null 或原因代码
   function skyItemCheck(state, p, item, idxs) {
+    if (state.sky.version === 9) {
+      if (!item || (item.k !== Sky.SURGE && item.k !== Sky.GUARD)) return 'item';
+      return state.players[p].energy < Sky.COST ? 'itemPoor' : null;
+    }
     if (!item || typeof item !== 'object' || !ITEM_COST[item.k]) return 'item';
     var at = item.at, pl = state.players[p], board = state.board;
     if (!Number.isInteger(at) || at < 0 || at >= state.topo.n) return 'itemCell';
@@ -1493,7 +1505,7 @@
     skyCheckOut(state, ev);
   }
   function skyAlive(state) { return state.players.filter(function (pl) { return !pl.out; }).length; }
-  // 结束了吗：只剩一家，或者床只剩一张（剩下那张床的主人赢定了）
+  // 常规胜负。双人同轮反击由 skyAdvance 处理。
   function skyDecided(state) { return skyAlive(state) <= 1 || state.players.filter(function (pl) { return pl.bed; }).length <= 1; }
   function skyOver(state) {
     state.players.forEach(function (pl) { pl.done = true; });
@@ -1503,10 +1515,15 @@
   // 轮到下一位还在场上的玩家（每轮开始回合数 +1）；ev 收集这期间发生的事
   function skyAdvance(state, ev) {
     var n = state.players.length, sky = state.sky;
+    // 仅先手在本轮拆床且自己的床也只剩 1 点时，后手有最后一次反击。
+    // 走完、无棋可下或停手都立即结算，绝不进入下一轮。
+    var reply = sky.version === 9 && n === 2 && state.current === 0 &&
+      state.players[0].bedHp === 1 && !state.players[1].bed && !state.players[1].out;
     for (var guard = 0; guard < 10000; guard++) {
-      if (skyDecided(state)) return skyOver(state);
+      if (!reply && skyDecided(state)) return skyOver(state);
       var next = (state.current + 1) % n;
       if (next <= state.current) {
+        if (sky.version === 9 && sky.round === sky.rounds) return skyOver(state);
         sky.round++;
         if (sky.round > sky.rounds) return skyOver(state);
       }
@@ -1515,7 +1532,8 @@
       if (pl.out) continue;
       var tev = skyTurnStart(state, next);
       tev.forEach(function (e) { e.phase = 'start'; ev.push(e); });
-      if (skyDecided(state)) return skyOver(state);
+      if (!reply && skyDecided(state)) return skyOver(state);
+      reply = false;
       if (pl.out) continue;
       if (hasAnyMove(state, next)) return;
       ev.push({ type: 'pass', player: next });
@@ -1539,11 +1557,13 @@
   }
   function skyScore(state, p) {
     var pl = state.players[p];
+    if (state.sky.version === 9) return Sky.score(state, p, blocksOf(state, p));
     return blocksOf(state, p) + SKY.KILL_POINTS * pl.kills;
   }
 
-  // 联机、记录里收到的道具字段：只留整数的 k（1..5）、at，发射的再加 dir（0..3）
+  // v9 增幅和固守只需 k。v8 道具另带 at，发射类还需 dir。
   function cleanItem(it) {
+    if (it && typeof it === 'object' && (it.k === Sky.SURGE || it.k === Sky.GUARD)) return { k: it.k };
     if (!it || typeof it !== 'object' || !Number.isInteger(it.k) || !ITEM_COST[it.k]) return null;
     if (!Number.isInteger(it.at) || it.at < 0 || it.at >= 1e5) return null;
     if (!LAUNCH[it.k]) return { k: it.k, at: it.at };
@@ -1574,7 +1594,10 @@
     if (s.sky) {
       c.sky = {};
       for (var sk in s.sky) c.sky[sk] = s.sky[sk];
-      ['item', 'ammo', 'cool', 'fuse', 'owner', 'elas', 'obs'].forEach(function (key) { c.sky[key] = s.sky[key].slice(); });
+      if (s.sky.version === 9) {
+        c.sky.shield = s.sky.shield.slice();
+        c.sky.flags = s.sky.flags.slice();
+      } else ['item', 'ammo', 'cool', 'fuse', 'owner', 'elas', 'obs'].forEach(function (key) { c.sky[key] = s.sky[key].slice(); });
     }
     return c;
   }
@@ -1645,7 +1668,8 @@
     }
     if (MODES[mode].siege) {
       if (Number.isInteger(config.seed)) state.seed = config.seed;
-      skySetup(state);
+      if (config.skyVersion === 9) Sky.setup(state, LAND, seededRandom(state.seed));
+      else skySetup(state);
       var ev0 = skyTurnStart(state, 0);
       ev0.forEach(function (e) { e.at = 0; e.phase = 'start'; state.events.push(e); });
       return state;
@@ -1965,6 +1989,11 @@
       state.events.push({ type: 'resign', player: p, at: state.actions.length });
       if (state.sky) {
         player.out = state.actions.length;
+        if (state.sky.version === 9 && player.bed) {
+          player.bed = false;
+          player.bedHp = 0;
+          player.bedCells.forEach(function (i) { state.board[i] = EMPTY; });
+        }
         var rev = [];
         skyAdvance(state, rev);
         rev.forEach(function (e) { e.at = state.actions.length; state.events.push(e); });
@@ -1978,6 +2007,7 @@
     // 空岛床战：落子时可以顺手在自己的一格方块上放一件东西
     if (action.item != null) {
       if (!state.sky) return 'item';
+      if (state.sky.version === 9 && state.set.pieces[action.piece].id === 'O4') return 'item';
       if (!cleanItem(action.item)) return 'item';
       var bad = skyItemCheck(state, p, cleanItem(action.item), idxs);
       if (bad) return bad;
@@ -1994,7 +2024,10 @@
     state.lastMove = { player: p, piece: action.piece, cells: cells };
     if (state.sky) {
       var ev = [];
-      skyAfterPlace(state, p, action.piece, idxs, action.item != null ? cleanItem(action.item) : null, ev);
+      if (state.sky.version === 9) {
+        Sky.resolve(state, p, record, idxs, ev, breakBed);
+        skyCheckOut(state, ev);
+      } else skyAfterPlace(state, p, action.piece, idxs, action.item != null ? cleanItem(action.item) : null, ev);
       ev.forEach(function (e) { e.phase = 'place'; });
       skyAdvance(state, ev);
       ev.forEach(function (e) { e.at = state.actions.length; state.events.push(e); });
@@ -2054,7 +2087,7 @@
       };
     });
     if (state.sky) {
-      // 床还在 > 床没了但还活着 > 出局（越晚出局越靠前）；同档按分数（方块格数 + 拆床数 × 15）
+      // 床还在 > 床没了但还活着 > 出局（越晚出局越靠前）；同档按 skyScore 排名
       rows.forEach(function (r) {
         var pl = r.player;
         r.territory = blocksOf(state, r.index);
@@ -2104,6 +2137,7 @@
     ITEM: ITEM,
     ITEM_COST: ITEM_COST,
     LAND: LAND,
+    Sky: Sky,
     SKY: SKY,
     skyArea: skyArea,
     skyAnchors: skyAnchors,
