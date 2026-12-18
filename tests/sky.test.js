@@ -406,3 +406,25 @@ test('空岛 v9 · 每手后全图支撑连通，岛旗不贴己边，预览等�
     }
   }
 });
+
+test('空岛双入口 · v8 和 v9 独立开局、联机和棋谱往返', () => {
+  for (const mode of ['siege8','siege']) {
+    const host = 'player-aaaaaaaa';
+    const lobby = Online.createRoom({ code: 'ABCDE', host, name: 'A', mode });
+    const guest = 'player-bbbbbbbb';
+    const joined = Online.applyOp(lobby, { type: 'claim', seat: 1, name: 'B' }, guest);
+    assert.ok(joined.room, joined.error);
+    const started = Online.applyOp(joined.room, { type: 'start' }, host);
+    assert.ok(started.room, started.error);
+    const { room } = started;
+    const state = Online.gameState(Online.normalizeRoom(JSON.parse(JSON.stringify(room))));
+    const version = mode === 'siege8' ? 8 : 9;
+    assert.equal(state.mode,mode);
+    assert.equal(room.game.config.skyVersion,version);
+    play(state,first(state,0));
+    const rec = R.parse(JSON.parse(R.stringify(R.fromGame(room.game.config,state.actions))));
+    assert.equal(rec.skyVersion,version);
+    assert.deepEqual(R.stateAt(rec).sky,state.sky);
+    assert.equal(!!state.sky.fuse,version === 8);
+  }
+});

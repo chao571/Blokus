@@ -300,6 +300,7 @@
     'variant.tri': "Triângulo",
     'variant.hex': "Hexágono",
     'mode.siege': "Camas no Céu",
+    'mode.flags': 'Bandeiras do Céu',
     'piece.cooldown': "Volta em {n} turnos",
     'card.out': "Fora",
     'end.tagOut': "Fora",

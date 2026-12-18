@@ -605,6 +605,9 @@
   }
   function infectScore(state, p) { return territory(state, p) + (state.players[p].starPts || 0); }
 
+  // 独立入口共用空岛棋盘规格，旧局仍可按配置显式指定版本。
+  MODES.siege8 = Object.assign({}, MODES.siege, { name: '空岛床战 v8' });
+
   function isMode(m) { return typeof m === 'string' && Object.prototype.hasOwnProperty.call(MODES, m); }
 
   // 这种棋盘允许几方参战（宝石阵只有 3、4、6 方）
@@ -1013,7 +1016,7 @@
   // opts.seed 决定机关阵、空岛布局。只有旧局显式传 skyVersion: 8。
   function buildConfig(mode, entries, opts) {
     var m = MODES[mode];
-    var legacy = m.siege && opts && opts.skyVersion === 8;
+    var legacy = mode === 'siege8' || (m.siege && opts && opts.skyVersion === 8);
     var size = sizeFor(mode, entries.length);
     var height = heightFor(mode, entries.length);
     var topo = topologyFor(mode, size, height);

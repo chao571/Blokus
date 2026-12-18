@@ -289,6 +289,7 @@
     'variant.tri': "三角",
     'variant.hex': "六角",
     'mode.siege': "スカイベッド戦",
+    'mode.flags': '空島の旗',
     'piece.cooldown': "あと {n} ターンで戻る",
     'card.out': "脱落",
     'end.tagOut': "脱落",

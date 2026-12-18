@@ -304,6 +304,7 @@
     'variant.tri': "Triangle",
     'variant.hex': "Hexagon",
     'mode.siege': "Sky Beds",
+    'mode.flags': 'Sky Flags',
     'piece.cooldown': "Back in {n} turns",
     'card.out': "Out",
     'end.tagOut': "Out",

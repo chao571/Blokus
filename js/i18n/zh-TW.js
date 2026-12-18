@@ -289,6 +289,7 @@
     'variant.tri': "三角",
     'variant.hex': "六邊形",
     'mode.siege': "空島床戰",
+    'mode.flags': '空島插旗',
     'piece.cooldown': "還要 {n} 回合回到手裡",
     'card.out': "出局",
     'end.tagOut': "出局",

@@ -20,7 +20,7 @@
   var t = I18n.t;
   var EMPTY = Engine.EMPTY;
 
-  var MODE_LIST = ['classic', 'duo', 'trigon', 'gemblo', 'cube', 'prism', 'infect', 'siege'];
+  var MODE_LIST = ['classic', 'duo', 'trigon', 'gemblo', 'cube', 'prism', 'infect', 'siege8', 'siege'];
   // 机关阵一张卡片、三种棋盘：方格（infect）、三角块（infect3）、宝石阵（infect6）
   var INFECT_BOARDS = ['infect', 'infect3', 'infect6'];
   var BOARD_NAME = { infect: 'classic', infect3: 'trigon', infect6: 'gemblo' };
@@ -122,7 +122,10 @@
   }
 
   function colorName(color) { return t('color.' + color); }
-  function modeLabel(mode) { return mode === 'infect3' || mode === 'infect6' ? t('mode.infect') + ' · ' + t(VARIANT_KEY[mode]) : t('mode.' + mode); }
+  function modeLabel(mode) {
+    if (mode === 'siege8') return t('mode.siege') + ' v8';
+    if (mode === 'siege') return t('mode.flags');
+    return mode === 'infect3' || mode === 'infect6' ? t('mode.infect') + ' · ' + t(VARIANT_KEY[mode]) : t('mode.' + mode); }
   function layoutSeed() { return 1 + Math.floor(Math.random() * 2147483646); }
   function levelLabel(level) { return t('level.' + level); }
   function joinNames(list) { return list.join(t('list.sep')); }
@@ -1494,9 +1497,9 @@
     mode: 'classic',
     tab: 'local',
     nick: '',
-    seats: { classic: defaultSeats(4), duo: defaultSeats(2), trigon: defaultSeats(4), gemblo: defaultSeats(6), cube: defaultSeats(4), prism: defaultSeats(4), infect: defaultSeats(4), infect3: defaultSeats(4), infect6: defaultSeats(6), siege: defaultSeats(4) },
+    seats: { classic: defaultSeats(4), duo: defaultSeats(2), trigon: defaultSeats(4), gemblo: defaultSeats(6), cube: defaultSeats(4), prism: defaultSeats(4), infect: defaultSeats(4), infect3: defaultSeats(4), infect6: defaultSeats(6), siege8: defaultSeats(4), siege: defaultSeats(4) },
     // 每种棋盘的参战人数：用前 n 个座位
-    counts: { classic: 4, duo: 2, trigon: 4, gemblo: 6, cube: 4, prism: 4, infect: 4, infect3: 4, infect6: 4, siege: 4 },
+    counts: { classic: 4, duo: 2, trigon: 4, gemblo: 6, cube: 4, prism: 4, infect: 4, infect3: 4, infect6: 4, siege8: 4, siege: 4 },
     hints: true,
     sound: true,
     speed: 'normal',
@@ -1566,6 +1569,7 @@
     cube: '<path d="M12 3.5l8 4.2-8 4.3-8-4.3z" fill="var(--p-blue)"/><path d="M4 7.7l8 4.3v8.5l-8-4.3z" fill="var(--p-blue)" opacity=".72"/><path d="M20 7.7L12 12v8.5l8-4.3z" fill="var(--p-blue)" opacity=".5"/>',
     prism: '<path d="M6 7l12-2 3 5.5-12 2z" fill="var(--p-red)"/><path d="M6 7l3 5.5v8L6 15z" fill="var(--p-red)" opacity=".72"/><path d="M9 12.5l12-2v8l-12 2z" fill="var(--p-red)" opacity=".5"/>',
     // 空岛床战：两座浮岛，中间用方块搭的路连起来；左边的岛上是床，右边方块上立着箭塔
+    siege8: '<rect x="2" y="9" width="20" height="10" rx="2" fill="var(--p-red)"/><rect x="3" y="6" width="7" height="6" rx="2" fill="#ddd"/><path d="M4 19v3m16-3v3" stroke="currentColor" stroke-width="3"/>',
     siege: '<path d="M.8 14.2h7.4l-1.6 4.2H2.4z" fill="#82bf5c"/><path d="M15.8 14.2h7.4l-1.6 4.2h-4.2z" fill="#82bf5c"/>' +
       '<rect x="8.3" y="12.2" width="2.4" height="2.4" rx=".4" fill="var(--p-blue)"/><rect x="10.8" y="12.2" width="2.4" height="2.4" rx=".4" fill="var(--p-blue)"/><rect x="13.3" y="12.2" width="2.4" height="2.4" rx=".4" fill="var(--p-blue)"/>' +
       '<rect x="1.6" y="10.4" width="5.6" height="3.6" rx="1" fill="#fff6e6" stroke="var(--p-red)" stroke-width="1.1"/>' +
@@ -1686,7 +1690,7 @@
     moveThumb($('mode-seg'));
     boardVariant($('board-variant'), 'board-variant', mode, false);
     $('sky-seed-row').hidden = $('sky-seed').disabled = mode !== 'siege';
-    $('mode-note').textContent = t('modeNote.' + cardOf(mode));
+    $('mode-note').textContent = mode === 'siege8' ? t('legacy.tour.goal.siege').replace(/<[^>]+>/g, '') : t('modeNote.' + cardOf(mode));
     $('opt-hints').checked = prefs.hints;
     $('opt-sound').checked = prefs.sound;
     $('opt-speed').value = prefs.speed;
@@ -2463,6 +2467,12 @@
   }
 
   function onTurnStart(first) {
+    // 回合提示只属于刚刚结束的那一手，不应覆盖下一位的操作。
+    var notice = $('toast');
+    if (notice.classList.contains('turn-notice')) {
+      clearTimeout(toastTimer);
+      notice.hidden = true;
+    }
     if (!first) replayClass($('turn'), 'flash');
     game.turnKey = turnKeyOf();
     game.turnStart = Date.now();
@@ -2503,10 +2513,9 @@
       }
       if (!first) {
         if (isOnlineGame()) {
-          toast(t('turn.yours', { color: colorName(pl.color) }));
           sound('turn');
         } else if (humanCount() > 1) {
-          toast(t('turn.named', { name: nameOf(pl), color: colorName(pl.color) }));
+          toast(t('turn.named', { name: nameOf(pl), color: colorName(pl.color) }), 'turn-notice');
           sound('turn');
         }
       }
@@ -4378,7 +4387,7 @@
     if (replaying) {
       $('dock').classList.remove('inactive');
       $('dock').style.setProperty('--c', 'var(--ink)');
-      $('dock-title').textContent = t('dock.replay', { mode: modeLabel(st.mode) });
+      $('dock-title').textContent = t('dock.replay', { mode: modeLabel(st.sky && !isPulse(st) ? 'siege8' : st.mode) });
       $('dock-back').hidden = true;
       $('dock-count').textContent = t('dock.steps', { n: replay.n });
       $('resign-btn').hidden = true;
@@ -4738,7 +4747,7 @@
     var status = st.over ? winnersText(st) : t('records.unfinished');
     return '<li class="record-item">' +
       '<div class="record-main">' +
-      '<div class="record-head"><b>' + escapeHtml(modeLabel(rec.mode)) + '</b><span>' + fmtDate(rec.date) + (rec.online ? th('records.online') : '') + '</span></div>' +
+      '<div class="record-head"><b>' + escapeHtml(modeLabel(rec.skyVersion === 8 ? 'siege8' : rec.mode)) + '</b><span>' + fmtDate(rec.date) + (rec.online ? th('records.online') : '') + '</span></div>' +
       '<div class="record-who">' + who + '</div>' +
       '<small>' + th('move.total', { n: moves }) + ' · ' + escapeHtml(status) + '</small>' +
       '</div>' +
@@ -4758,7 +4767,7 @@
       try { rec = Record.parse(JSON.parse(String(reader.result))); } catch (e) { rec = null; }
       if (!rec) { renderRecords(t('records.bad')); return; }
       if (addRecord(rec)) {
-        renderRecords(t('records.imported', { mode: modeLabel(rec.mode), date: fmtDate(rec.date) }));
+        renderRecords(t('records.imported', { mode: modeLabel(rec.skyVersion === 8 ? 'siege8' : rec.mode), date: fmtDate(rec.date) }));
         return;
       }
       closeDialog('records-dialog');
@@ -5247,6 +5256,7 @@
   }
 
   function tourSteps(mode) {
+    if (mode === 'siege8') mode = 'siege';
     var fam = TOUR_FAMILY[mode];
     var flat = fam !== 'cube' && fam !== 'prism';
     var touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
@@ -6264,7 +6274,7 @@
       var cfg = buildLocalConfig();
       if (!cfg) {
         var err = $('setup-error');
-        err.textContent = t(prefs.mode === 'siege' ? 'err.sky_count' : Engine.MODES[prefs.mode].counts ? 'setup.errGemblo' : 'setup.errFew');
+        err.textContent = t(Engine.MODES[prefs.mode].siege ? 'err.sky_count' : Engine.MODES[prefs.mode].counts ? 'setup.errGemblo' : 'setup.errFew');
         err.hidden = false;
         return;
       }
@@ -6467,7 +6477,7 @@
     // 对局
     document.querySelectorAll('.rules-open').forEach(function (b) {
       b.addEventListener('click', function () {
-        var legacy = !$('game').hidden && game.state && game.state.sky && !isPulse(game.state);
+        var legacy = $('game').hidden ? prefs.mode === 'siege8' : game.state && game.state.sky && !isPulse(game.state);
         document.querySelector('[data-i18n-html="rules.siegeHtml"]').innerHTML = t(legacy ? 'legacy.rules.siegeHtml' : 'rules.siegeHtml');
         openDialog('rules-dialog');
       });
@@ -6625,7 +6635,7 @@
       } else if (b.dataset.export) {
         exportRecord(rec).then(function (r) { if (exportText(r)) renderRecords(exportText(r)); });
       } else {
-        confirmBox(t('records.deleteTitle'), t('records.deleteText', { mode: modeLabel(rec.mode), date: fmtDate(rec.date) }), t('records.delete')).then(function (ok) {
+        confirmBox(t('records.deleteTitle'), t('records.deleteText', { mode: modeLabel(rec.skyVersion === 8 ? 'siege8' : rec.mode), date: fmtDate(rec.date) }), t('records.delete')).then(function (ok) {
           if (!ok) return;
           storeRecords(loadRecords().filter(function (r) { return r.id !== rec.id; }));
           renderRecords(t('records.deleted'));
@@ -6688,6 +6698,7 @@
   }
   initLang();
   // 直达空岛的试玩入口，常规启动仍沿用玩家的选择。
+  if (location.hash === '#siege8') { prefs.mode = 'siege8'; prefs.tab = 'local'; }
   if (location.hash === '#siege') { prefs.mode = 'siege'; prefs.tab = 'local'; }
   applyI18n();
   buildModeSeg();

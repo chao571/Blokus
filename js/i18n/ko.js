@@ -289,6 +289,7 @@
     'variant.tri': "삼각",
     'variant.hex': "육각",
     'mode.siege': "하늘섬 침대전",
+    'mode.flags': '하늘섬 깃발',
     'piece.cooldown': "{n}턴 뒤 돌아옴",
     'card.out': "탈락",
     'end.tagOut': "탈락",

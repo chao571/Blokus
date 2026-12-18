@@ -119,6 +119,7 @@
           model: cleanModel(p.model)
         });
       }
+      if (raw.mode === 'siege8' && g.config.skyVersion != null && g.config.skyVersion !== 8) return null;
       if (raw.mode === 'siege' && g.config.skyVersion != null && ![8, 9].includes(g.config.skyVersion)) return null;
       var seed = Number.isInteger(g.config.seed) && g.config.seed > 0 ? g.config.seed : undefined;
       game = {
@@ -298,7 +299,7 @@
           });
         }
         if (active.length < 2) return fail('too_few', '至少需要两方参战');
-        if (r.mode === 'siege' && !Engine.validCount(r.mode, active.length)) return fail('sky_count', '空岛床战仅支持 2 或 4 方');
+        if (M.siege && !Engine.validCount(r.mode, active.length)) return fail('sky_count', '空岛床战仅支持 2 或 4 方');
         if (!Engine.validCount(r.mode, active.length)) return fail('bad_count', '宝石阵需要 3、4 或 6 方参战（两人对战时每人各执两色）');
         r.game = {
           id: (ctx.now || Date.now()).toString(36) + Math.floor(Math.random() * 1e6).toString(36),

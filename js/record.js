@@ -96,7 +96,8 @@
       players: players,
       actions: actions
     };
-    if (raw.mode === 'siege') {
+    if (raw.mode === 'siege8' && raw.skyVersion != null && raw.skyVersion !== 8) return null;
+    if (Engine.MODES[raw.mode].siege) {
       if (raw.skyVersion != null && raw.skyVersion !== 8 && raw.skyVersion !== 9) return null;
       rec.skyVersion = raw.skyVersion || 8;
     }

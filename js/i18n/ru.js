@@ -319,6 +319,7 @@
     'variant.tri': "Треугольник",
     'variant.hex': "Шестиугольник",
     'mode.siege': "Небесные кровати",
+    'mode.flags': 'Флаги островов',
     'piece.cooldown': "Вернётся через {n} ход.",
     'card.out': "Выбыл",
     'end.tagOut': "Выбыл",

@@ -300,6 +300,7 @@
     'variant.tri': "Dreieck",
     'variant.hex': "Sechseck",
     'mode.siege': "Himmelsbetten",
+    'mode.flags': 'Inselflaggen',
     'piece.cooldown': "Zurück in {n} Zügen",
     'card.out': "Raus",
     'end.tagOut': "Raus",

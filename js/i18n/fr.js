@@ -300,6 +300,7 @@
     'variant.tri': "Triangle",
     'variant.hex': "Hexagone",
     'mode.siege': "Lits Célestes",
+    'mode.flags': 'Drapeaux du ciel',
     'piece.cooldown': "De retour dans {n} tours",
     'card.out': "Éliminé",
     'end.tagOut': "Éliminé",
