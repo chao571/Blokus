@@ -2493,10 +2493,18 @@
       return;
     }
     var pl = cur();
+    // v8 跟随当前行动方，联机对手和电脑回合也使用同一视口行为。
+    if (st.sky && !isPulse(st) && (first || game.camFor !== st.current)) {
+      game.edge = null;
+      game.lastPtr = null;
+      game.pan = null;
+      game.pan2 = null;
+      camCenterOn(camFocusCells(st.current), !first);
+      game.camFor = st.current;
+    }
     if (canAct()) {
       game.viewPlayer = null;
-      // 空岛床战：换了一位真人（同屏轮流）就把视口移到他那边
-      if (st.sky && game.camFor !== st.current) {
+      if (isPulse(st) && game.camFor !== st.current) {
         if (!first) camCenterOn(camFocusCells(st.current), true);
         game.camFor = st.current;
       }
@@ -3759,7 +3767,7 @@
   var EDGE_DWELL = 140;     // 光标在边上停多久开始滚（毫秒）
   var EDGE_SPEED = 16;      // 每秒最多滚几格
   function skyCam() { return game.view && game.state && game.state.sky && game.state.topo.dims !== 3 ? game.view.camera : null; }
-  // 换了一局：空岛床战建一个视口，先对准自己（联机的座位 / 轮到的真人 / 第一个真人）的床；别的玩法去掉视口
+  // 新建空岛视口。v8 对准行动方，插旗模式优先对准己方。
   function camReset() {
     var v = game.view, st = game.state;
     if (!v) return;
@@ -3769,8 +3777,8 @@
     game.showCuts = false;
     if (!st || !st.sky) { v.camera = null; return; }
     v.camera = { x: 0, y: 0, n: camCells(v.css || 600, st.topo.cols), css: v.css, tight: isPulse(st) };
-    var own = ownPlayers(), p = own.length ? own[0] : st.current;
-    game.camFor = canAct() ? st.current : -1;
+    var own = isPulse(st) ? ownPlayers() : [], p = own.length ? own[0] : st.current;
+    game.camFor = !isPulse(st) || canAct() ? st.current : -1;
     camCenterOn(camFocusCells(p), false);
   }
   // 同屏轮换优先回到该玩家最近还在的前线。
