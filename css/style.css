@@ -235,8 +235,6 @@ input[type="text"]:disabled { color: var(--ink-soft); background: var(--surface)
 .field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 30px; }
 .count-seg { padding: 2px; }
 .seg.small.count-seg span { min-width: 2.2em; padding: 2px 8px; text-align: center; font-family: var(--font-num); }
-.source-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: inherit; font-size: .85rem; text-underline-offset: .2em; }
-.source-link svg { flex: none; }
 .hero-caption { display: grid; gap: 4px; justify-items: center; margin-top: 6px; max-width: 440px; }
 .demo-name { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; color: var(--ink); }
 .demo-name .mode-ico { width: 20px; height: 20px; }
@@ -1347,11 +1345,17 @@ dialog.tour[open] { animation: fade-in .25s ease-out; }
 .mode-card:active span { transform: scale(.97); }
 .mode-card span { transition: color .2s, background-color .2s, transform .15s; }
 
-/* 首页右下角：全站游玩次数 */
-.play-count {
+/* 首页右下角：GitHub 和全站游玩次数 */
+.site-links {
   position: fixed;
   right: max(16px, env(safe-area-inset-right, 0px));
   bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: 5;
+}
+.source-link, .play-count {
   margin: 0;
   display: inline-flex;
   align-items: center;
@@ -1365,12 +1369,20 @@ dialog.tour[open] { animation: fade-in .25s ease-out; }
   font-size: 12px;
   backdrop-filter: blur(6px);
   animation: fade-in .4s ease-out;
-  z-index: 5;
 }
+.source-link {
+  box-sizing: border-box;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--ink);
+}
+.source-link:hover, .source-link:focus-visible { border-color: var(--ink-soft); }
 .play-count b { color: var(--ink); font-family: var(--font-num); font-variant-numeric: tabular-nums; font-weight: 600; }
 .play-count svg { width: 14px; height: 14px; fill: var(--p-blue); }
 @media (max-width: 900px) {
-  .play-count { position: static; justify-self: end; margin-top: 4px; }
+  .site-links { position: static; justify-self: end; margin-top: 4px; }
 }
 
 /* ================= 游戏平台（CrazyGames 嵌入） ================= */
