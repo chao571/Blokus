@@ -29,6 +29,8 @@
   // 模式落在哪张卡片上
   function cardOf(mode) { return INFECT_BOARDS.indexOf(mode) >= 0 ? 'infect' : mode; }
   var LEVELS = ['easy', 'normal', 'hard', 'expert', 'llm'];
+  var SKY_TURN_PAN_MS = 360;
+  var SKY_MOVE_HOLD_MS = 160;
   var SPEED_MS = { fast: 200, normal: 550, slow: 1100 };
   var View3D = BlokusView3D;
   var STORE_PREFS = 'blokus.prefs.v1';
@@ -2473,6 +2475,8 @@
       clearTimeout(toastTimer);
       notice.hidden = true;
     }
+    clearTimeout(game.skyFollowTimer);
+    if (first) game.skyHoldUntil = 0;
     if (!first) replayClass($('turn'), 'flash');
     game.turnKey = turnKeyOf();
     game.turnStart = Date.now();
@@ -2489,18 +2493,22 @@
       syncGameplay();
       if (first) game.endTimer = setTimeout(function () { showEnd(); }, 0);
       // 刚下完的一局：先让最后一步落定、看一眼终局，再放平台的插页广告（只在这里放），之后弹结算
-      else game.endTimer = setTimeout(function () { endOfGameAd().then(function () { showEnd(); }, function () {}); }, Platform.active ? 900 : 700);
+      else game.endTimer = setTimeout(function () { endOfGameAd().then(function () { showEnd(); }, function () {}); }, Math.max(Platform.active ? 900 : 700, skyMoveWait()));
       return;
     }
     var pl = cur();
-    // v8 跟随当前行动方，联机对手和电脑回合也使用同一视口行为。
-    if (st.sky && !isPulse(st) && (first || game.camFor !== st.current)) {
-      game.edge = null;
-      game.lastPtr = null;
-      game.pan = null;
-      game.pan2 = null;
-      camCenterOn(camFocusCells(st.current), !first);
-      game.camFor = st.current;
+    if (st.sky && !isPulse(st)) {
+      var turn = st.actions.length;
+      var follow = function () {
+        if ($('game').hidden || game.state !== st || st.actions.length !== turn || isReplay()) return;
+        stopSkyPanInput();
+        camCenterOn(camFocusCells(st.current), !first, SKY_TURN_PAN_MS);
+        game.camFor = st.current;
+        drawBoard();
+      };
+      var waitForMove = skyMoveWait();
+      if (waitForMove) game.skyFollowTimer = setTimeout(follow, waitForMove);
+      else follow();
     }
     if (canAct()) {
       game.viewPlayer = null;
@@ -2537,9 +2545,10 @@
     if (game.paused || game.touring || !isLocalAITurn()) return;
     var token = game.aiToken;
     var delay = SPEED_MS[prefs.speed] || SPEED_MS.normal;
-    // 大师 / 大模型马上开始算，用时算进电脑速度里
+    var cameraDelay = skyTurnWait();
+    // 大师 / 大模型可以在镜头移动时计算。
     if (cur().level === 'expert' || cur().level === 'llm') {
-      runLocalThink(token, delay);
+      runLocalThink(token, delay, cameraDelay);
       return;
     }
     game.aiTimer = setTimeout(function () {
@@ -2552,11 +2561,11 @@
         return;
       }
       commitMove(move, true);
-    }, delay);
+    }, cameraDelay + delay);
   }
 
   // 大师 / 大模型替本地电脑选一步
-  function runLocalThink(token, minMs) {
+  function runLocalThink(token, minMs, cameraDelay) {
     var ctl = new AbortController();
     var t0 = Date.now();
     var pl = cur();
@@ -2564,7 +2573,11 @@
     game.aiAbort = ctl;
     renderTurn();
     thinkMove(pl, live, ctl.signal).then(function (r) {
-      return new Promise(function (resolve) { game.aiTimer = setTimeout(resolve, Math.max(0, minMs - (Date.now() - t0))); }).then(function () { return r; });
+      if (!live()) return r;
+      var elapsed = Date.now() - t0;
+      var paced = game.state.sky && !isPulse(game.state);
+      var remaining = paced ? Math.max(0, cameraDelay - elapsed) + minMs : Math.max(0, minMs - elapsed);
+      return new Promise(function (resolve) { game.aiTimer = setTimeout(resolve, remaining); }).then(function () { return r; });
     }).then(function (r) {
       if (!live()) return;
       game.aiAbort = null;
@@ -2578,6 +2591,36 @@
     }, function () { /* 已取消 */ });
   }
 
+  function skyMoveWait() {
+    return Math.max(0, (game.skyHoldUntil || 0) - performance.now());
+  }
+
+  function skyTurnWait() {
+    return game.state.sky && !isPulse(game.state) ? skyMoveWait() + (REDUCED_MOTION ? 0 : SKY_TURN_PAN_MS) : 0;
+  }
+
+  function stopSkyPanInput() {
+    game.edge = null;
+    game.lastPtr = null;
+    game.pan = null;
+    game.pan2 = null;
+  }
+
+  function showPlacement(st) {
+    var cells = cellsToIdx(st, st.lastMove.cells);
+    if (st.sky && !isPulse(st)) {
+      stopSkyPanInput();
+      game.camTo = null;
+      var cam = skyCam();
+      if (cam && cells.some(function (i) {
+        var x = i % st.size, y = Math.floor(i / st.size);
+        return x < cam.x || x + 1 > cam.x + cam.n || y < cam.y || y + 1 > cam.y + cam.n;
+      })) camCenterOn(cells, false);
+      game.skyHoldUntil = performance.now() + animTotal(st) + SKY_MOVE_HOLD_MS;
+    }
+    game.anim = { cells: cells, player: st.lastMove.player, t0: performance.now() };
+  }
+
   function commitMove(move, byAI, note) {
     var st = game.state;
     var p = st.current;
@@ -2587,7 +2630,7 @@
       st.actions[st.actions.length - 1].note = note;
       toast(nameOf(st.players[p]) + ': ' + note);
     }
-    game.anim = { cells: cellsToIdx(st, st.lastMove.cells), player: p, t0: performance.now() };
+    showPlacement(st);
     sound('place', byAI && humanCount() > 0);
     afterAction();
     return null;
@@ -2753,7 +2796,7 @@
       }
       if (prefix && said && game.state.players[said.player]) toast(nameOf(game.state.players[said.player]) + ': ' + said.note);
       if (prefix && placed && game.state.lastMove) {
-        game.anim = { cells: cellsToIdx(game.state, game.state.lastMove.cells), player: game.state.lastMove.player, t0: performance.now() };
+        showPlacement(game.state);
         sound('place', true);
       }
     }
@@ -2761,6 +2804,7 @@
       game.state = replayWithNotes(g.config, remote);
       game.eventCursor = game.state.events.length;
       game.anim = null;
+      game.skyHoldUntil = 0;
     }
     refreshMeta(g.config);
     var notes = processEvents();
@@ -2777,7 +2821,7 @@
     var reason = Engine.applyAction(st, action);
     if (reason) return reason;
     if (action.type === 'place') {
-      game.anim = { cells: cellsToIdx(st, st.lastMove.cells), player: st.lastMove.player, t0: performance.now() };
+      showPlacement(st);
       sound('place');
     }
     online.pending = { at: at };
@@ -2832,7 +2876,7 @@
     var mine = runner === online.pid;
     if (online.net.serverRunsAI && !mine) return;
     var speed = SPEED_MS[room.speed] || SPEED_MS.normal;
-    var delay = mine ? (heavy ? 0 : speed) : (llmSeat ? 160000 : 12000) + Math.random() * 4000;
+    var delay = mine ? skyTurnWait() + (heavy ? 0 : speed) : (llmSeat ? 160000 : 12000) + Math.random() * 4000;
     var session = online;
     function stale() {
       return online !== session || !game.state || game.state.over || game.state.actions.length !== at || cur().type !== 'ai';
@@ -2846,7 +2890,7 @@
         renderTurn();
         var t0 = Date.now();
         ask = thinkMove(pl, function () { return !stale(); }, online.aiAbort.signal).then(function (r) {
-          return wait(Math.max(0, speed - (Date.now() - t0))).then(function () { return r; });
+          return wait(game.state.sky && !isPulse(game.state) ? speed : Math.max(0, speed - (Date.now() - t0))).then(function () { return r; });
         });
       } else {
         // 替掉线的人兜底时用快的算法
@@ -3796,21 +3840,22 @@
     for (var i = 0; i < st.board.length; i++) if (st.board[i] === p) out.push(i);
     return out.length ? out : pl.bedCells;
   }
-  function camCenterOn(cells, smooth) {
+  function camCenterOn(cells, smooth, duration) {
     var cam = skyCam(), st = game.state;
     if (!cam || !cells.length) return;
     if (isPulse(st)) { game.edge = null; game.lastPtr = null; }
     var cols = st.topo.cols, x = 0, y = 0;
     cells.forEach(function (i) { x += (i % cols + 0.5) / cells.length; y += (Math.floor(i / cols) + 0.5) / cells.length; });
-    camGo({ x: x - cam.n / 2, y: y - cam.n / 2 }, smooth);
+    camGo({ x: x - cam.n / 2, y: y - cam.n / 2 }, smooth, duration);
   }
   // 移到 to（smooth：慢慢滑过去）
-  function camGo(to, smooth) {
+  function camGo(to, smooth, duration) {
     var cam = skyCam();
     if (!cam) return;
     to = { x: to.x, y: to.y, n: cam.n, tight: cam.tight };
     camClamp(to, game.state.topo.cols);
     if (smooth && !REDUCED_MOTION) {
+      if (duration) to.transition = { x: cam.x, y: cam.y, start: performance.now(), duration: duration };
       game.camTo = to;
       camLoop();
     } else {
@@ -3896,8 +3941,16 @@
     }
     if (game.camTo) {
       var to = game.camTo;
-      cam.x += (to.x - cam.x) * 0.2;
-      cam.y += (to.y - cam.y) * 0.2;
+      if (to.transition) {
+        var start = to.transition;
+        var t = clamp((now - start.start) / start.duration, 0, 1);
+        var eased = t * t * (3 - 2 * t);
+        cam.x = start.x + (to.x - start.x) * eased;
+        cam.y = start.y + (to.y - start.y) * eased;
+      } else {
+        cam.x += (to.x - cam.x) * 0.2;
+        cam.y += (to.y - cam.y) * 0.2;
+      }
       if (Math.abs(to.x - cam.x) < 0.02 && Math.abs(to.y - cam.y) < 0.02) { cam.x = to.x; cam.y = to.y; game.camTo = null; } else more = true;
       camPointer();
       moved = true;

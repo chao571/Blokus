@@ -34,6 +34,7 @@ const IDLE_ROOM_MS = 30 * 60 * 1000;
 // 房间里一个人都没有了就删掉；留一小段时间给刷新页面、断线重连
 let EMPTY_ROOM_MS = 15 * 1000;
 let AI_DELAY = { fast: 250, normal: 650, slow: 1200 };
+let SKY_V8_PRESENTATION_MS = 1900;
 // 「大模型」电脑等房主的浏览器落子，超时由服务器用大师电脑代下
 let LLM_WAIT_MS = 150 * 1000;
 let llmProxyOn = process.env.LLM_PROXY === '1';
@@ -166,6 +167,10 @@ function scheduleAI(entry) {
   const rev = room.rev;
   const llm = pl.level === 'llm';
   const runner = llm ? Online.aiRunner(room, onlinePids(entry)) : null;
+  // 给各客户端留出上一步落子、效果和换手镜头的播放时间。
+  const last = state.actions[state.actions.length - 1];
+  const presentation = state.sky && state.sky.version !== 9 && last && last.type === 'place' ? SKY_V8_PRESENTATION_MS : 0;
+  const delay = runner ? LLM_WAIT_MS : presentation + (AI_DELAY[room.speed] || AI_DELAY.normal);
   entry.aiTimer = setTimeout(() => {
     if (!rooms.has(room.code) || entry.room.rev !== rev) return;
     const st = Online.gameState(entry.room);
@@ -178,7 +183,7 @@ function scheduleAI(entry) {
     });
     if (result.room) commit(entry, result);
     else console.warn('[ai] %s: %s', room.code, result.error);
-  }, runner ? LLM_WAIT_MS : AI_DELAY[room.speed] || AI_DELAY.normal);
+  }, delay);
 }
 
 function currentIsLLM(entry) {
@@ -394,7 +399,10 @@ async function handle(req, res) {
 }
 
 function start(port, host, opts) {
-  if (opts && opts.aiDelay != null) AI_DELAY = { fast: opts.aiDelay, normal: opts.aiDelay, slow: opts.aiDelay };
+  if (opts && opts.aiDelay != null) {
+    AI_DELAY = { fast: opts.aiDelay, normal: opts.aiDelay, slow: opts.aiDelay };
+    SKY_V8_PRESENTATION_MS = 0;
+  }
   if (opts && opts.llmWait != null) LLM_WAIT_MS = opts.llmWait;
   if (opts && opts.emptyRoomMs != null) EMPTY_ROOM_MS = opts.emptyRoomMs;
   if (opts && opts.llmProxy != null) llmProxyOn = !!opts.llmProxy;
