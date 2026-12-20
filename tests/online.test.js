@@ -517,3 +517,45 @@ test('服务器：房间里没人了就自动删除（留一小段时间给刷�
   for (let i = 0; i < 40 && await exists(code2); i++) await new Promise((r) => setTimeout(r, 50));
   assert.ok(!(await exists(code2)));
 });
+
+test('空岛 v9 · 服务器两端与两位电脑打到终局，地图、行动和计分相同', async (t) => {
+  const AI = require('../js/ai');
+  const server = await start(0, '127.0.0.1', { aiDelay: 1 });
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const ta = 'tokenAAAAAAAAAAAAAAAA', tb = 'tokenBBBBBBBBBBBBBBBB';
+  const created = await post(base, '/api/rooms', { token: ta, name: '甲', mode: 'siege' });
+  const code = created.body.code;
+  const a = sseClient(base, code, ta), b = sseClient(base, code, tb);
+  t.after(() => new Promise(resolve => {
+    a.close();
+    b.close();
+    server.closeAllConnections();
+    server.close(resolve);
+  }));
+  await Promise.all([a.ready, b.ready]);
+  await a.waitFor(c => c.peers.length === 2);
+  await b.waitFor(c => c.room && c.pid);
+  async function submit(token, op) {
+    const r = await post(base, '/api/rooms/' + code + '/op', { token, op });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  await submit(tb, { type: 'claim', seat: 1, name: '乙' });
+  await submit(ta, { type: 'start' });
+  await a.waitFor(c => c.room.status !== 'lobby');
+  for (let guard = 0; guard < 80; guard++) {
+    await a.waitFor(c => c.room.status === 'over' || Online.gameState(c.room).current < 2);
+    if (a.room.status === 'over') break;
+    const st = Online.gameState(a.room);
+    assert.equal(st.sky.version, 9);
+    const at = st.actions.length;
+    await submit(st.current === 0 ? ta : tb, { type: 'act', at, action: { type: 'place', ...AI.chooseMove(st, 'normal') } });
+    await a.waitFor(c => c.room.game.actions.length > at);
+  }
+  await b.waitFor(c => c.room.status === 'over');
+  const sa = Online.gameState(a.room), sb = Online.gameState(b.room);
+  assert.ok(sa.over && sb.over);
+  assert.equal(sa.seed, sb.seed);
+  assert.deepEqual(sa.sky, sb.sky);
+  assert.deepEqual(sa.actions, sb.actions);
+  assert.deepEqual(Engine.standings(sa), Engine.standings(sb));
+});

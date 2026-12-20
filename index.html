@@ -54,12 +54,13 @@
 
       <div class="panel-stack">
       <form id="local-panel" class="panel-body" role="tabpanel" aria-labelledby="tab-local" autocomplete="off">
+        <label id="sky-seed-row" hidden>
+          <span class="field-label" data-i18n="pulse.map">Map seed</span>
+          <input type="number" id="sky-seed" min="1" max="2147483646" step="1" inputmode="numeric" data-i18n-attr="placeholder:pulse.random">
+        </label>
         <div class="field presets-field">
           <span class="field-label" data-i18n="setup.presets">Quick start</span>
           <div class="presets" id="presets"></div>
-        </div>
-        <div class="field daily-field" id="daily-field" hidden>
-          <button type="button" class="daily-btn" id="daily-btn"></button>
         </div>
 
         <div class="field">
@@ -68,7 +69,6 @@
             <div class="seg small count-seg" id="count-seg" role="radiogroup" data-i18n-attr="aria-label:setup.count" aria-label="Number of players"></div>
           </div>
           <ol class="seats" id="seats"></ol>
-          <label class="check teams-opt" id="teams-opt" hidden><input type="checkbox" id="opt-teams"><span data-i18n="opt.teams">2v2 teams (seats 1 &amp; 3 vs 2 &amp; 4)</span></label>
         </div>
 
         <div class="field options">
@@ -159,7 +159,6 @@
               <option value="slow" data-i18n="speed.slow">Slow</option>
             </select>
           </label>
-          <label class="check" id="lobby-teams-opt" hidden><input type="checkbox" id="lobby-teams"><span data-i18n="opt.teams">2v2 teams (seats 1 &amp; 3 vs 2 &amp; 4)</span></label>
           <label class="inline-select"><span data-i18n="online.nick">Your nickname</span>
             <input type="text" id="lobby-nick" maxlength="12" data-i18n-attr="placeholder:player.default" placeholder="Player">
           </label>
@@ -321,8 +320,6 @@
       <thead><tr><th data-i18n="end.rank">Rank</th><th data-i18n="end.player">Player</th><th class="num" data-i18n="end.left">Left</th></tr></thead>
       <tbody id="end-rows"></tbody>
     </table>
-    <div class="end-sky" id="end-sky" hidden></div>
-    <div class="end-career" id="end-career" hidden></div>
     <p class="dialog-note" id="end-note"></p>
     <div class="record-bar">
       <span class="record-label" data-i18n="record.label">Game record</span>
@@ -430,22 +427,6 @@
       <div data-i18n-html="rules.prismHtml"></div>
       <div data-i18n-html="rules.infectHtml"></div>
       <div data-i18n-html="rules.siegeHtml"></div>
-      <div data-i18n-html="rules.siegeFireHtml"></div>
-      <div data-i18n-html="rules.siegeEggHtml"></div>
-      <div data-i18n-html="rules.siegeCrateHtml"></div>
-      <div data-i18n-html="rules.siegeTurretTntHtml"></div>
-      <div data-i18n-html="rules.siegeShieldHtml"></div>
-      <div data-i18n-html="rules.siegeUpgradeHtml"></div>
-      <div data-i18n-html="rules.siegeShowdownHtml"></div>
-      <div data-i18n-html="rules.siegeMeteorHtml"></div>
-      <div data-i18n-html="rules.siegeCoreHtml"></div>
-      <div data-i18n-html="rules.siegeSaleHtml"></div>
-      <div data-i18n-html="rules.siegeDailyHtml"></div>
-      <div data-i18n-html="rules.siegeTeamsHtml"></div>
-      <div data-i18n-html="rules.siegeFeedHtml"></div>
-      <div data-i18n-html="rules.siegeMissionsHtml"></div>
-      <div data-i18n-html="rules.siegeSkinsHtml"></div>
-      <div data-i18n-html="rules.siegeIslesHtml"></div>
       <div data-i18n-html="rules.xrayHtml"></div>
       <div data-i18n-html="rules.levelsHtml"></div>
       <div data-i18n-html="rules.llmHtml"></div>
@@ -493,16 +474,17 @@
 <script src="js/i18n/pt.js"></script>
 <script src="js/i18n/ru.js"></script>
 <script src="js/pieces.js"></script>
+<script src="js/sky.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/llm.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/online.js"></script>
 <script src="js/record.js"></script>
-<script src="js/skystats.js"></script>
 <script src="js/net.js"></script>
 <script src="js/platform.js"></script>
 <script src="js/table/geom.js"></script>
+<script src="js/sky-view.js"></script>
 <script src="js/app.js"></script>
 <script type="module" src="js/table/view.js"></script>
 </body>

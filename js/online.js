@@ -69,7 +69,6 @@
       status: 'lobby',
       mode: mode,
       speed: 'normal',
-      teams: false,
       seats: defaultSeats(mode),
       game: null,
       rev: 1,
@@ -120,10 +119,12 @@
           model: cleanModel(p.model)
         });
       }
+      if (raw.mode === 'siege8' && g.config.skyVersion != null && g.config.skyVersion !== 8) return null;
+      if (raw.mode === 'siege' && g.config.skyVersion != null && ![8, 9].includes(g.config.skyVersion)) return null;
       var seed = Number.isInteger(g.config.seed) && g.config.seed > 0 ? g.config.seed : undefined;
       game = {
         id: String(g.id || '').slice(0, 40),
-        config: Engine.buildConfig(raw.mode, entries, { seed: seed, skyMap: g.config.skyMap === 1 ? 1 : undefined, teams: g.config.teams === 1 ? 1 : undefined }),
+        config: Engine.buildConfig(raw.mode, entries, { seed: seed, skyVersion: g.config.skyVersion || 8 }),
         actions: g.actions.map(function (a) {
           a = a || {};
           if (a.type === 'resign') return { type: 'resign', player: a.player };
@@ -144,7 +145,6 @@
       status: raw.status,
       mode: raw.mode,
       speed: SPEEDS.indexOf(raw.speed) >= 0 ? raw.speed : 'normal',
-      teams: raw.teams === true,
       seats: seats,
       game: game,
       rev: Number.isInteger(raw.rev) ? raw.rev : 0,
@@ -281,13 +281,6 @@
         r.speed = op.speed;
         break;
       }
-      case 'teams': {
-        // 空岛床战 4 人局：2v2 组队（1、3 号对 2、4 号）
-        if (!isHost) return fail('not_host', '只有房主可以调整');
-        if (r.status !== 'lobby') return fail('not_lobby', '对局已经开始');
-        r.teams = op.on === true;
-        break;
-      }
       case 'start': {
         if (!isHost) return fail('not_host', '只有房主可以开始');
         if (r.status !== 'lobby') return fail('not_lobby', '对局已经开始');
@@ -306,11 +299,12 @@
           });
         }
         if (active.length < 2) return fail('too_few', '至少需要两方参战');
+        if (M.siege && !Engine.validCount(r.mode, active.length)) return fail('sky_count', '空岛床战仅支持 2 或 4 方');
         if (!Engine.validCount(r.mode, active.length)) return fail('bad_count', '宝石阵需要 3、4 或 6 方参战（两人对战时每人各执两色）');
         r.game = {
           id: (ctx.now || Date.now()).toString(36) + Math.floor(Math.random() * 1e6).toString(36),
-          // 机关阵：每局随机摆字；空岛床战：每局随机群岛（种子存在对局配置里，所有人看到的一样）
-          config: Engine.buildConfig(r.mode, active, { seed: 1 + Math.floor(Math.random() * 2147483646), skyMap: 1, teams: r.teams && r.mode === 'siege' && active.length === 4 ? 1 : 0 }),
+          // 机关阵、空岛床战：每局随机布局（种子存在对局配置里，所有人看到的一样）
+          config: Engine.buildConfig(r.mode, active, { seed: 1 + Math.floor(Math.random() * 2147483646) }),
           actions: []
         };
         r.status = 'playing';
