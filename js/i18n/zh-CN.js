@@ -3,6 +3,7 @@
   I18n.add('zh-CN', {
     'app.title': '角斗士棋',
     'app.description': '角斗士棋（BlockTurf）网页版：方块、三角块、宝石阵棋盘，以及原创的立体与三棱柱玩法。最多 6 方同屏或联机对战，可与三档难度的电脑或接入的大模型对弈。',
+    'app.source': 'GitHub 开源代码',
     'app.tagline': 'BlockTurf · 方块、三角块与宝石阵，角对角抢地盘',
     'lang.label': '语言',
     'list.sep': '、',

@@ -3,6 +3,7 @@
   I18n.add('pt', {
     'app.title': 'BlockTurf',
     'app.description': 'BlockTurf: um jogo de estratégia em que você conquista território canto com canto, em tabuleiros de quadrados, triângulos e hexágonos, além de modos 3D originais. Até 6 jogadores na mesma tela ou online, contra três níveis de IA ou o seu próprio LLM.',
+    'app.source': 'Código-fonte no GitHub',
     'app.tagline': 'Quadrados, triângulos e hexágonos — conquiste o tabuleiro canto com canto',
     'lang.label': 'Idioma',
     'list.sep': ', ',

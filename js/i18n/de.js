@@ -3,6 +3,7 @@
   I18n.add('de', {
     'app.title': 'BlockTurf',
     'app.description': 'BlockTurf: ein Strategiespiel, in dem du Gebiet Ecke an Ecke eroberst, auf Quadrat-, Dreieck- und Sechseck-Brettern sowie in eigenen 3D-Modi. Bis zu 6 Spieler an einem Bildschirm oder online, gegen drei KI-Stufen oder dein eigenes LLM.',
+    'app.source': 'Quellcode auf GitHub',
     'app.tagline': 'Quadrate, Dreiecke und Sechsecke — erobere das Brett Ecke an Ecke',
     'lang.label': 'Sprache',
     'list.sep': ', ',

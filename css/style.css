@@ -235,6 +235,8 @@ input[type="text"]:disabled { color: var(--ink-soft); background: var(--surface)
 .field-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 30px; }
 .count-seg { padding: 2px; }
 .seg.small.count-seg span { min-width: 2.2em; padding: 2px 8px; text-align: center; font-family: var(--font-num); }
+.source-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: inherit; font-size: .85rem; text-underline-offset: .2em; }
+.source-link svg { flex: none; }
 .hero-caption { display: grid; gap: 4px; justify-items: center; margin-top: 6px; max-width: 440px; }
 .demo-name { display: inline-flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 600; color: var(--ink); }
 .demo-name .mode-ico { width: 20px; height: 20px; }

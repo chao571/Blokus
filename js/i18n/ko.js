@@ -3,6 +3,7 @@
   I18n.add('ko', {
     'app.title': 'BlockTurf',
     'app.description': 'BlockTurf: 정사각형·삼각형·육각형 보드와 독창적인 3D 모드에서 꼭짓점끼리 이어 가며 영역을 넓히는 전략 게임이에요. 한 화면이나 온라인에서 최대 6명이 함께 즐기고, 세 단계 난이도의 AI나 직접 연결한 LLM과 대전할 수 있어요.',
+    'app.source': 'GitHub 소스 코드',
     'app.tagline': '정사각형, 삼각형, 육각형 — 꼭짓점끼리 이어 가며 보드를 차지하세요',
     'lang.label': '언어',
     'list.sep': ', ',

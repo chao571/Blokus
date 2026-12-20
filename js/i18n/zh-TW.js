@@ -3,6 +3,7 @@
   I18n.add('zh-TW', {
     'app.title': '角鬥士棋',
     'app.description': '角鬥士棋（BlockTurf）網頁版：方塊、三角塊、寶石陣棋盤，以及原創的立體與三稜柱玩法。最多 6 方同螢幕或連線對戰，可與三種難度的電腦或接入的語言模型對弈。',
+    'app.source': 'GitHub 開放原始碼',
     'app.tagline': 'BlockTurf · 方塊、三角塊與寶石陣，角對角搶地盤',
     'lang.label': '語言',
     'list.sep': '、',

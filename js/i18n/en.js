@@ -7,6 +7,7 @@
   I18n.add('en', {
     'app.title': 'BlockTurf',
     'app.description': 'BlockTurf: a strategy game where you claim territory corner to corner, on square, triangle and hexagon boards plus original 3D modes. Up to 6 players on one screen or online, against three AI levels or your own LLM.',
+    'app.source': 'Source on GitHub',
     'app.tagline': 'Squares, triangles and hexagons — claim the board corner to corner',
     'lang.label': 'Language',
     'list.sep': ', ',

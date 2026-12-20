@@ -3,6 +3,7 @@
   I18n.add('ja', {
     'app.title': 'BlockTurf',
     'app.description': 'BlockTurf：正方形・三角形・六角形のボードとオリジナルの3Dモードで、角と角をつないで陣地を広げる戦略ゲーム。1つの画面またはオンラインで最大6人、3段階のAIや自分で用意したLLMと対戦できます。',
+    'app.source': 'GitHub のソースコード',
     'app.tagline': '正方形・三角形・六角形 — 角と角でつないで陣地を広げよう',
     'lang.label': '言語',
     'list.sep': '、',

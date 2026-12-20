@@ -3,6 +3,7 @@
   I18n.add('fr', {
     'app.title': 'BlockTurf',
     'app.description': 'BlockTurf : un jeu de stratégie où l’on conquiert le terrain coin contre coin, sur des plateaux de carrés, de triangles et d’hexagones, plus des modes 3D originaux. Jusqu’à 6 joueurs sur un même écran ou en ligne, contre trois niveaux d’IA ou ton propre LLM.',
+    'app.source': 'Code source sur GitHub',
     'app.tagline': 'Carrés, triangles et hexagones — conquiers le plateau coin contre coin',
     'lang.label': 'Langue',
     'list.sep': ', ',

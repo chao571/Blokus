@@ -3,6 +3,7 @@
   I18n.add('es', {
     'app.title': 'BlockTurf',
     'app.description': 'BlockTurf: un juego de estrategia en el que conquistas territorio esquina con esquina, con tableros de cuadrados, triángulos y hexágonos, además de modos 3D originales. Hasta 6 jugadores en una misma pantalla o en línea, contra tres niveles de IA o tu propio LLM.',
+    'app.source': 'Código fuente en GitHub',
     'app.tagline': 'Cuadrados, triángulos y hexágonos: conquista el tablero esquina con esquina',
     'lang.label': 'Idioma',
     'list.sep': ', ',
